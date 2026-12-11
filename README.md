@@ -107,6 +107,8 @@ final subscription = engine.localization.listen((state) {
 });
 ```
 
+Lifecycle calls run one at a time in call order, so overlapping `initialize`, `start`, `stop`, and `dispose` calls never race. `stop()` leaves the state at `Lost(reason: LocalizationLossReason.stopped)`; evidence that arrives while the engine is not running is ignored, and a native loss or an app moving to the background drops the anchor until fresh geometry evidence arrives. The native runtime exists once per Flutter engine, so only one `IndoorSpatialEngine` may own it at a time: dispose the current engine before initializing another one.
+
 By default, failure to initialize the preferred hardware execution provider is fail-closed. `ExecutionProviderFailurePolicy.allowCpuOnly` is available only as an explicit application decision. CPU fallback for unsupported graph nodes remains part of a successfully configured CoreML/NNAPI session either way.
 
 ## Coordinate and time contract
@@ -131,12 +133,12 @@ The plugin pins:
 ```text
 minSdk 27
 compileSdk 36
-targetSdk 36
+targetSdk 36 (lint and unit tests; the consuming app sets its own targetSdk)
 com.google.ar:core:1.54.0
 com.microsoft.onnxruntime:onnxruntime-android:1.30.0
 ```
 
-The manifest declares camera permission and AR Required metadata. ARCore is the sole camera/session owner.
+The manifest declares camera permission and AR Required metadata. ARCore is the sole camera/session owner. Model validation, ONNX Runtime, and ARCore session control run on one background thread; replies and events are delivered on the main thread. Initialization requires Google Play Services for AR to be installed and current (`SUPPORTED_INSTALLED`), and the loaded ONNX Runtime library must report the model's expected version.
 
 The consuming application supplies the Android toolchain. Flutter 3.50 requires at least Android Gradle Plugin 9.1.1 and Gradle 9.3.1, and the application's `minSdk` must be raised to `27` to match this plugin.
 
@@ -151,11 +153,13 @@ onnxruntime-objc 1.30.0
 
 CoreML is registered before ORT session creation. ARKit is the sole camera/session owner. The consuming iOS application must provide an `NSCameraUsageDescription` entry in its `Info.plist`; the plugin never supplies application-facing permission copy on the app's behalf.
 
+Artifact validation and ORT session creation run on a background queue; ARKit callbacks and events stay on the main thread. Background/foreground handling uses Flutter's scene lifecycle (`addSceneDelegate:`), so the app must use the UIScene lifecycle with `FlutterSceneDelegate`, as current Flutter templates do. The linked ONNX Runtime must report the model's expected version (`ORTVersion()`). The pod ships a privacy manifest (`PrivacyInfo.xcprivacy`) declaring no tracking, no collected data, and no required-reason APIs.
+
 ## Verification
 
-The repository includes deterministic Dart tests for transforms, fusion, timestamp/epoch rejection, and lifecycle/error-state behavior. Physical-device validation remains mandatory for CoreML/NNAPI execution, numerical parity, camera preprocessing, sustained latency, memory, and thermal behavior.
+The repository includes deterministic Dart tests for transforms, fusion, timestamp/epoch rejection, lifecycle/error-state behavior, and native-runtime ownership, a widget test for the example, and JVM unit tests for the Android configuration parser (`./gradlew :indoor_spatial_engine:testDebugUnitTest` from a generated host app). Physical-device validation remains mandatory for CoreML/NNAPI execution, numerical parity, camera preprocessing, sustained latency, memory, and thermal behavior.
 
-Every change must pass `flutter analyze --fatal-infos --fatal-warnings`, `flutter test`, `dart format --output=none --set-exit-if-changed lib test example/lib`, an Android release build, the plugin's Android lint (`abortOnError`, `warningsAsErrors`), and an iOS build (`flutter build ios --no-codesign`) in the target toolchains before release. See `CHANGELOG.md` for the most recent verification status; device validation is still required.
+Every change must pass `flutter analyze --fatal-infos --fatal-warnings`, `flutter test`, `dart format --output=none --set-exit-if-changed lib test example/lib example/test`, an Android release build, the plugin's Android lint (`abortOnError`, `warningsAsErrors`), and an iOS build (`flutter build ios --no-codesign`) in the target toolchains before release. See `CHANGELOG.md` for the most recent verification status; device validation is still required.
 
 ## What is still required for production inference
 

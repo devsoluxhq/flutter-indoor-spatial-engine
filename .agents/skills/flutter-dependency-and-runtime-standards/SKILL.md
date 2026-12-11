@@ -105,6 +105,11 @@ alignment in this repository.
    migrations use the documented codes (for example
    `dart fix --apply --code=migrate_design_widgets`). Never disable lints or
    add blanket ignores.
+   Also generate `flutter create --template=plugin --platforms=android,ios`
+   in scratch and diff its `android/build.gradle.kts` and podspec against
+   this repository's to catch template drift (DSL syntax, deprecated
+   properties, privacy manifest) without copying template defaults over the
+   pins.
 7. **Resolve**: `flutter pub upgrade --major-versions --dry-run`, edit eligible
    constraints selectively, then `flutter pub upgrade` in both roots. Diff the
    lockfiles against the baseline and review every newly resolved package.
@@ -115,10 +120,11 @@ alignment in this repository.
    flutter pub outdated
    flutter analyze --fatal-infos --fatal-warnings
    flutter test
-   dart format --output=none --set-exit-if-changed lib test example/lib
+   dart format --output=none --set-exit-if-changed lib test example/lib example/test
    ```
 
    Then, in the scratch build copy: `flutter build apk`,
+   `./gradlew :indoor_spatial_engine:testDebugUnitTest`,
    `./gradlew :indoor_spatial_engine:lintRelease` (plugin lint uses
    `abortOnError` and `warningsAsErrors`), and
    `flutter build ios --no-codesign`. Also build once with

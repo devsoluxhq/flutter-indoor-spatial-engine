@@ -24,7 +24,7 @@ contract.
 flutter pub get
 flutter analyze --fatal-infos --fatal-warnings
 flutter test
-dart format --output=none --set-exit-if-changed lib test example/lib
+dart format --output=none --set-exit-if-changed lib test example/lib example/test
 ```
 
 ## Rules
