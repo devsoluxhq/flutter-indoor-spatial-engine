@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Licensed under the MIT License (replaces the license placeholder); the podspec now declares `MIT`.
 - Raised the SDK floor to Flutter 3.50.3 (stable) / Dart 3.14.3 for the plugin and the example (`sdk: ^3.14.3`, `flutter: '>=3.50.3'`). `dart migrate --target-sdk=3.14.0` reported no required or optional code changes.
 - Example: migrated from the deprecated `package:flutter/material.dart` to `package:material_ui/material_ui.dart` (`material_ui: ^1.13.0`), following the Flutter 3.50 Material/Cupertino package migration.
 - Library directive is now unnamed (`library;`), per the `unnecessary_library_name` lint.

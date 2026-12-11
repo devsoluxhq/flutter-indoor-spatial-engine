@@ -6,7 +6,7 @@ Pod::Spec.new do |s|
 Indoor localization plugin using ARKit, ONNX Runtime CoreML EP, and deterministic Dart fusion.
                        DESC
   s.homepage         = 'https://devsolux.com'
-  s.license          = { :type => 'Other', :file => '../LICENSE' }
+  s.license          = { :type => 'MIT', :file => '../LICENSE' }
   s.author           = 'DevSolux'
   s.source           = { :path => '.' }
   s.source_files     = 'Classes/**/*.{h,m,mm}'

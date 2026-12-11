@@ -172,3 +172,7 @@ The missing external model package must include the actual `.ort` artifact plus 
 - golden preprocessing and inference fixtures.
 
 Until those are supplied and implemented, initialization returns `modelContractMismatch` by design.
+
+## License
+
+MIT — see [`LICENSE`](LICENSE). Third-party notices are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
