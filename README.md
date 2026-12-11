@@ -4,6 +4,7 @@
 
 - Package: `indoor_spatial_engine`
 - Version: `1.0.0`
+- Flutter SDK: `3.50.3+` (stable) with bundled Dart `3.14.3+`
 - Identifier / Android namespace / channel prefix: `com.devsolux.isengine`
 - iOS minimum deployment target: `26.0`
 - Android `minSdk`: `27`
@@ -137,6 +138,8 @@ com.microsoft.onnxruntime:onnxruntime-android:1.30.0
 
 The manifest declares camera permission and AR Required metadata. ARCore is the sole camera/session owner.
 
+The consuming application supplies the Android toolchain. Flutter 3.50 requires at least Android Gradle Plugin 9.1.1 and Gradle 9.3.1, and the application's `minSdk` must be raised to `27` to match this plugin.
+
 ### iOS
 
 The podspec pins:
@@ -152,7 +155,7 @@ CoreML is registered before ORT session creation. ARKit is the sole camera/sessi
 
 The repository includes deterministic Dart tests for transforms, fusion, timestamp/epoch rejection, and lifecycle/error-state behavior. Physical-device validation remains mandatory for CoreML/NNAPI execution, numerical parity, camera preprocessing, sustained latency, memory, and thermal behavior.
 
-This environment did not contain Flutter, Dart, Xcode, CocoaPods, or the Android SDK, so generated-source inspection can be performed here but `flutter analyze`, `flutter test`, Android build, iOS build, and device validation must be run in the target toolchains before release.
+Every change must pass `flutter analyze --fatal-infos --fatal-warnings`, `flutter test`, `dart format --output=none --set-exit-if-changed lib test example/lib`, an Android release build, the plugin's Android lint (`abortOnError`, `warningsAsErrors`), and an iOS build (`flutter build ios --no-codesign`) in the target toolchains before release. See `CHANGELOG.md` for the most recent verification status; device validation is still required.
 
 ## What is still required for production inference
 
