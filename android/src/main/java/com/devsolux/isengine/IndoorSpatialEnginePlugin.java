@@ -4,6 +4,9 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.Application;
 import android.content.pm.PackageManager;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import io.flutter.embedding.engine.plugins.FlutterPlugin;
 import io.flutter.embedding.engine.plugins.activity.ActivityAware;
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding;
@@ -12,7 +15,15 @@ import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
 import io.flutter.plugin.common.PluginRegistry;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 
+/**
+ * Flutter entry point. Runtime work (model hashing, ONNX Runtime and ARCore session control) runs
+ * on one background thread so it never blocks the UI thread; replies and events are delivered on
+ * the main thread as Flutter requires.
+ */
 public final class IndoorSpatialEnginePlugin
     implements FlutterPlugin,
         MethodChannel.MethodCallHandler,
@@ -23,87 +34,73 @@ public final class IndoorSpatialEnginePlugin
 
   private static final int CAMERA_PERMISSION_REQUEST = 0x1A51;
 
+  private interface RuntimeTask {
+    void run(EngineRuntime runtime) throws Exception;
+  }
+
+  private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+  private Application application;
   private MethodChannel methodChannel;
   private EventChannel eventChannel;
   private EventChannel.EventSink eventSink;
-  private FlutterPluginBinding pluginBinding;
   private ActivityPluginBinding activityBinding;
   private Activity activity;
+  private ExecutorService executor;
   private EngineRuntime runtime;
   private MethodChannel.Result pendingPermissionResult;
-  private Map<String, Object> pendingInitializeArguments;
-  private boolean resumeAfterLifecyclePause;
+  private Map<?, ?> pendingInitializeArguments;
 
   @Override
   public void onAttachedToEngine(FlutterPluginBinding binding) {
-    pluginBinding = binding;
-    methodChannel = new MethodChannel(
-        binding.getBinaryMessenger(), "com.devsolux.isengine/indoor_spatial_engine");
-    eventChannel = new EventChannel(
-        binding.getBinaryMessenger(), "com.devsolux.isengine/indoor_spatial_engine/events");
+    application = (Application) binding.getApplicationContext();
+    executor =
+        Executors.newSingleThreadExecutor(task -> new Thread(task, "IndoorSpatialEngine-Runtime"));
+    runtime = new EngineRuntime(application, binding.getFlutterAssets(), this::emit);
+    methodChannel =
+        new MethodChannel(
+            binding.getBinaryMessenger(), "com.devsolux.isengine/indoor_spatial_engine");
+    eventChannel =
+        new EventChannel(
+            binding.getBinaryMessenger(), "com.devsolux.isengine/indoor_spatial_engine/events");
     methodChannel.setMethodCallHandler(this);
     eventChannel.setStreamHandler(this);
-    runtime = new EngineRuntime(
-        binding.getApplicationContext(), binding.getFlutterAssets(), this::emit);
-    ((Application) binding.getApplicationContext())
-        .registerActivityLifecycleCallbacks(this);
+    application.registerActivityLifecycleCallbacks(this);
   }
 
   @Override
   public void onDetachedFromEngine(FlutterPluginBinding binding) {
-    ((Application) binding.getApplicationContext())
-        .unregisterActivityLifecycleCallbacks(this);
-    if (runtime != null) {
-      runtime.close();
-      runtime = null;
-    }
+    application.unregisterActivityLifecycleCallbacks(this);
     methodChannel.setMethodCallHandler(null);
     eventChannel.setStreamHandler(null);
+    failPendingPermission("The plugin detached before camera permission was resolved.");
+    final EngineRuntime detachedRuntime = runtime;
+    executor.execute(detachedRuntime::close);
+    executor.shutdown();
+    runtime = null;
+    executor = null;
     methodChannel = null;
     eventChannel = null;
     eventSink = null;
-    pluginBinding = null;
+    application = null;
   }
 
   @Override
-  @SuppressWarnings("unchecked")
   public void onMethodCall(MethodCall call, MethodChannel.Result result) {
-    try {
-      switch (call.method) {
-        case "initialize":
-          if (!(call.arguments instanceof Map)) {
-            result.error("modelContractMismatch", "Initialization arguments must be a map.", null);
-            return;
-          }
-          final Map<String, Object> arguments = (Map<String, Object>) call.arguments;
-          initializeWithPermission(arguments, result);
-          return;
-        case "start":
-          requireRuntime().start();
-          result.success(null);
-          return;
-        case "stop":
-          requireRuntime().stop();
-          result.success(null);
-          return;
-        case "dispose":
-          requireRuntime().close();
-          result.success(null);
-          return;
-        default:
-          result.notImplemented();
-      }
-    } catch (ModelArtifactValidator.ValidationException exception) {
-      result.error(exception.code, exception.getMessage(), null);
-    } catch (Exception exception) {
-      result.error("internalError", exception.getMessage(), null);
+    switch (call.method) {
+      case "initialize" -> initialize(call.arguments, result);
+      case "start" -> execute(result, EngineRuntime::start);
+      case "stop" -> execute(result, EngineRuntime::stop);
+      case "dispose" -> execute(result, EngineRuntime::close);
+      default -> result.notImplemented();
     }
   }
 
-  private void initializeWithPermission(
-      Map<String, Object> arguments,
-      MethodChannel.Result result)
-      throws Exception {
+  private void initialize(Object arguments, MethodChannel.Result result) {
+    if (!(arguments instanceof Map<?, ?> map)) {
+      result.error("modelContractMismatch", "Initialization arguments must be a map.", null);
+      return;
+    }
     final Activity currentActivity = activity;
     if (currentActivity == null) {
       result.error("arUnavailable", "No foreground Activity is attached.", null);
@@ -111,8 +108,7 @@ public final class IndoorSpatialEnginePlugin
     }
     if (currentActivity.checkSelfPermission(Manifest.permission.CAMERA)
         == PackageManager.PERMISSION_GRANTED) {
-      requireRuntime().initialize(arguments);
-      result.success(null);
+      execute(result, engine -> engine.initialize(map));
       return;
     }
     if (pendingPermissionResult != null) {
@@ -120,27 +116,69 @@ public final class IndoorSpatialEnginePlugin
       return;
     }
     pendingPermissionResult = result;
-    pendingInitializeArguments = arguments;
+    pendingInitializeArguments = map;
     currentActivity.requestPermissions(
         new String[] {Manifest.permission.CAMERA}, CAMERA_PERMISSION_REQUEST);
   }
 
-  private EngineRuntime requireRuntime() {
-    if (runtime == null) {
-      throw new IllegalStateException("Plugin is detached from the Flutter engine.");
+  private void execute(MethodChannel.Result result, RuntimeTask task) {
+    final EngineRuntime currentRuntime = runtime;
+    final ExecutorService currentExecutor = executor;
+    if (currentRuntime == null || currentExecutor == null) {
+      result.error("internalError", "The plugin is detached from the Flutter engine.", null);
+      return;
     }
-    return runtime;
+    try {
+      currentExecutor.execute(
+          () -> {
+            try {
+              task.run(currentRuntime);
+              mainHandler.post(() -> result.success(null));
+            } catch (ModelArtifactValidator.ValidationException exception) {
+              mainHandler.post(
+                  () -> result.error(exception.code, exception.getMessage(), null));
+            } catch (Exception | LinkageError exception) {
+              mainHandler.post(
+                  () -> result.error("internalError", String.valueOf(exception), null));
+            }
+          });
+    } catch (RejectedExecutionException exception) {
+      result.error("internalError", "The runtime executor has shut down.", null);
+    }
+  }
+
+  private void submit(RuntimeTask task) {
+    final EngineRuntime currentRuntime = runtime;
+    final ExecutorService currentExecutor = executor;
+    if (currentRuntime == null || currentExecutor == null) {
+      return;
+    }
+    try {
+      currentExecutor.execute(
+          () -> {
+            try {
+              task.run(currentRuntime);
+            } catch (Exception | LinkageError exception) {
+              emitLoss("arTrackingLost", String.valueOf(exception));
+            }
+          });
+    } catch (RejectedExecutionException ignored) {
+      // Detached from the engine; the runtime is already being closed.
+    }
   }
 
   private void emit(Map<String, Object> event) {
-    final Activity currentActivity = activity;
-    if (currentActivity != null) {
-      currentActivity.runOnUiThread(() -> {
-        if (eventSink != null) {
-          eventSink.success(event);
-        }
-      });
-    }
+    mainHandler.post(
+        () -> {
+          final EventChannel.EventSink sink = eventSink;
+          if (sink != null) {
+            sink.success(event);
+          }
+        });
+  }
+
+  private void emitLoss(String reason, String message) {
+    emit(EngineRuntime.lossEvent(reason, message));
   }
 
   @Override
@@ -162,6 +200,8 @@ public final class IndoorSpatialEnginePlugin
 
   @Override
   public void onDetachedFromActivityForConfigChanges() {
+    // A pending permission request survives the configuration change: its result is delivered
+    // to the recreated Activity, where this listener is registered again.
     detachActivity();
   }
 
@@ -173,6 +213,7 @@ public final class IndoorSpatialEnginePlugin
   @Override
   public void onDetachedFromActivity() {
     detachActivity();
+    failPendingPermission("The Activity detached before camera permission was resolved.");
   }
 
   private void detachActivity() {
@@ -183,60 +224,59 @@ public final class IndoorSpatialEnginePlugin
     activity = null;
   }
 
+  private void failPendingPermission(String message) {
+    final MethodChannel.Result result = pendingPermissionResult;
+    pendingPermissionResult = null;
+    pendingInitializeArguments = null;
+    if (result != null) {
+      result.error("arUnavailable", message, null);
+    }
+  }
+
   @Override
   public boolean onRequestPermissionsResult(
-      int requestCode,
-      String[] permissions,
-      int[] grantResults) {
+      int requestCode, String[] permissions, int[] grantResults) {
     if (requestCode != CAMERA_PERMISSION_REQUEST || pendingPermissionResult == null) {
       return false;
     }
     final MethodChannel.Result result = pendingPermissionResult;
-    final Map<String, Object> arguments = pendingInitializeArguments;
+    final Map<?, ?> arguments = pendingInitializeArguments;
     pendingPermissionResult = null;
     pendingInitializeArguments = null;
     if (grantResults.length == 0 || grantResults[0] != PackageManager.PERMISSION_GRANTED) {
       result.error("cameraPermissionDenied", "Camera permission was denied.", null);
       return true;
     }
-    try {
-      requireRuntime().initialize(arguments);
-      result.success(null);
-    } catch (ModelArtifactValidator.ValidationException exception) {
-      result.error(exception.code, exception.getMessage(), null);
-    } catch (Exception exception) {
-      result.error("internalError", exception.getMessage(), null);
-    }
+    execute(result, engine -> engine.initialize(arguments));
     return true;
   }
 
   @Override
   public void onActivityPaused(Activity pausedActivity) {
-    if (pausedActivity == activity && runtime != null && runtime.isRunning()) {
-      resumeAfterLifecyclePause = true;
-      runtime.stop();
+    if (pausedActivity == activity) {
+      submit(EngineRuntime::pauseForHost);
     }
   }
 
   @Override
   public void onActivityResumed(Activity resumedActivity) {
-    if (resumedActivity == activity && resumeAfterLifecyclePause && runtime != null) {
-      resumeAfterLifecyclePause = false;
-      try {
-        runtime.start();
-      } catch (Exception exception) {
-        final java.util.HashMap<String, Object> event = new java.util.HashMap<>();
-        event.put("type", "loss");
-        event.put("reason", "sessionRestarted");
-        event.put("message", exception.toString());
-        emit(event);
-      }
+    if (resumedActivity == activity) {
+      submit(EngineRuntime::resumeForHost);
     }
   }
 
-  @Override public void onActivityCreated(Activity activity, android.os.Bundle state) {}
-  @Override public void onActivityStarted(Activity activity) {}
-  @Override public void onActivitySaveInstanceState(Activity activity, android.os.Bundle state) {}
-  @Override public void onActivityStopped(Activity activity) {}
-  @Override public void onActivityDestroyed(Activity activity) {}
+  @Override
+  public void onActivityCreated(Activity createdActivity, Bundle savedInstanceState) {}
+
+  @Override
+  public void onActivityStarted(Activity startedActivity) {}
+
+  @Override
+  public void onActivitySaveInstanceState(Activity savingActivity, Bundle outState) {}
+
+  @Override
+  public void onActivityStopped(Activity stoppedActivity) {}
+
+  @Override
+  public void onActivityDestroyed(Activity destroyedActivity) {}
 }

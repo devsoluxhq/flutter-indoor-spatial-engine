@@ -3,32 +3,36 @@ package com.devsolux.isengine;
 import ai.onnxruntime.OrtEnvironment;
 import ai.onnxruntime.OrtException;
 import ai.onnxruntime.OrtSession;
-import java.io.Closeable;
 
-final class OrtRuntime implements Closeable {
-  static final String VERSION = "1.30.0";
+final class OrtRuntime implements AutoCloseable {
+  private static final String ENVIRONMENT_NAME = "indoor_spatial_engine";
 
-  private final OrtEnvironment environment;
   private final OrtSession.SessionOptions options;
   private final OrtSession session;
   final String providerStatus;
+  final String version;
 
   private OrtRuntime(
-      OrtEnvironment environment,
       OrtSession.SessionOptions options,
       OrtSession session,
-      String providerStatus) {
-    this.environment = environment;
+      String providerStatus,
+      String version) {
     this.options = options;
     this.session = session;
     this.providerStatus = providerStatus;
+    this.version = version;
+  }
+
+  /** The version of the ONNX Runtime native library that is actually loaded. */
+  static String loadedVersion() {
+    return OrtEnvironment.getEnvironment(ENVIRONMENT_NAME).getVersion();
   }
 
   static OrtRuntime create(
       ModelArtifactValidator.ValidatedArtifact artifact,
       RuntimeConfig.ProviderFailurePolicy policy)
-      throws OrtException {
-    final OrtEnvironment environment = OrtEnvironment.getEnvironment("indoor_spatial_engine");
+      throws ModelArtifactValidator.ValidationException {
+    final OrtEnvironment environment = OrtEnvironment.getEnvironment(ENVIRONMENT_NAME);
     OrtSession.SessionOptions options = new OrtSession.SessionOptions();
     String status = "nnapi";
     try {
@@ -36,14 +40,23 @@ final class OrtRuntime implements Closeable {
     } catch (OrtException exception) {
       options.close();
       if (policy != RuntimeConfig.ProviderFailurePolicy.ALLOW_CPU_ONLY) {
-        throw exception;
+        throw new ModelArtifactValidator.ValidationException(
+            "executionProviderInitializationFailed",
+            "Unable to register the NNAPI execution provider.",
+            exception);
       }
       options = new OrtSession.SessionOptions();
       status = "cpuOnlyAfterNnapiInitializationFailure";
     }
-    final OrtSession session = environment.createSession(
-        artifact.modelFile.getAbsolutePath(), options);
-    return new OrtRuntime(environment, options, session, status);
+    try {
+      final OrtSession session =
+          environment.createSession(artifact.modelFile.getAbsolutePath(), options);
+      return new OrtRuntime(options, session, status, environment.getVersion());
+    } catch (OrtException exception) {
+      options.close();
+      throw new ModelArtifactValidator.ValidationException(
+          "modelInitializationFailed", "Unable to create the ONNX Runtime session.", exception);
+    }
   }
 
   @Override

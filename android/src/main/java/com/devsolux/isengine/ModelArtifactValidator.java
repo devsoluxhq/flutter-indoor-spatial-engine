@@ -7,6 +7,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
@@ -16,7 +17,13 @@ import java.util.Locale;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+/**
+ * Validates converter metadata, the semantic model contract, and the model bytes, then installs
+ * the verified model into private storage. Cheap checks run before the model is copied.
+ */
 final class ModelArtifactValidator {
+  static final String RUNTIME_ADAPTER = "lingbot_pose_v1";
+
   static final class ValidatedArtifact {
     final File modelFile;
     final JSONObject contract;
@@ -46,24 +53,26 @@ final class ModelArtifactValidator {
   private ModelArtifactValidator() {}
 
   static ValidatedArtifact validate(
-      Context context,
-      FlutterPlugin.FlutterAssets flutterAssets,
-      RuntimeConfig config)
+      Context context, FlutterPlugin.FlutterAssets flutterAssets, RuntimeConfig config)
       throws ValidationException {
+    if (!config.expectedSha256.matches("[0-9a-f]{64}")) {
+      throw new ValidationException(
+          "modelIntegrityFailed",
+          "Expected model SHA-256 must be exactly 64 hexadecimal characters.");
+    }
     try {
-      final JSONObject converterMetadata = readJsonAsset(
-          context, flutterAssets, config.converterMetadataAssetPath, "modelMetadataMissing");
-      final JSONObject contract = readJsonAsset(
-          context, flutterAssets, config.contractAssetPath, "modelContractMismatch");
-      if (!config.expectedSha256.matches("[0-9a-fA-F]{64}")) {
-        throw new ValidationException(
-            "modelIntegrityFailed", "Expected model SHA-256 must be exactly 64 hexadecimal characters.");
-      }
+      final JSONObject converterMetadata =
+          readJsonAsset(
+              context, flutterAssets, config.converterMetadataAssetPath, "modelMetadataMissing");
+      final JSONObject contract =
+          readJsonAsset(
+              context, flutterAssets, config.contractAssetPath, "modelContractMismatch");
+
       requireEquals(
           "modelIntegrityFailed",
           "converter metadata SHA-256",
           config.expectedSha256,
-          requiredString(converterMetadata, "output_sha256"));
+          requiredString(converterMetadata, "output_sha256").toLowerCase(Locale.ROOT));
       requireEquals(
           "modelRuntimeVersionMismatch",
           "ONNX Runtime version",
@@ -86,47 +95,42 @@ final class ModelArtifactValidator {
           config.expectedModelVersion,
           requiredString(contract, "model_version"));
       requireIntEquals(
-          "modelContractMismatch",
           "input contract version",
           config.inputContractVersion,
-          contract.getInt("input_contract_version"));
+          requiredPositiveInt(contract, "input_contract_version"));
       requireIntEquals(
-          "modelContractMismatch",
           "output contract version",
           config.outputContractVersion,
-          contract.getInt("output_contract_version"));
+          requiredPositiveInt(contract, "output_contract_version"));
       requireIntEquals(
-          "modelContractMismatch",
           "state contract version",
           config.stateContractVersion,
-          contract.getInt("state_contract_version"));
+          requiredPositiveInt(contract, "state_contract_version"));
       requireIntEquals(
-          "modelContractMismatch",
           "preprocessing contract version",
           config.preprocessingContractVersion,
-          contract.getInt("preprocessing_contract_version"));
+          requiredPositiveInt(contract, "preprocessing_contract_version"));
+      requiredString(contract, "coordinate_semantics");
+      requiredString(contract, "scale_semantics");
+      requireEquals(
+          "modelContractMismatch",
+          "runtime adapter",
+          RUNTIME_ADAPTER,
+          requiredString(contract, "runtime_adapter"));
 
-      final String coordinateSemantics = requiredString(contract, "coordinate_semantics");
-      final String scaleSemantics = requiredString(contract, "scale_semantics");
-      if (coordinateSemantics.trim().isEmpty() || scaleSemantics.trim().isEmpty()) {
-        throw new ValidationException(
-            "modelContractMismatch", "Coordinate and scale semantics must be explicit.");
-      }
-
-      // Validate the full metadata + semantic contract before atomically replacing
-      // any previously installed known-good model.
-      final File modelFile = installVerifiedAssetToPrivateFile(
-          context, flutterAssets, config.modelAssetPath, config.expectedSha256);
-      final String sha256 = config.expectedSha256.toLowerCase(Locale.ROOT);
-      return new ValidatedArtifact(modelFile, contract, sha256);
-    } catch (ValidationException exception) {
-      throw exception;
+      // Only a fully validated artifact may replace the installed known-good model.
+      final File modelFile =
+          installVerifiedAssetToPrivateFile(
+              context, flutterAssets, config.modelAssetPath, config.expectedSha256);
+      return new ValidatedArtifact(modelFile, contract, config.expectedSha256);
     } catch (JSONException exception) {
       throw new ValidationException(
-          "modelContractMismatch", "Invalid model metadata/contract JSON.", exception);
+          "modelContractMismatch",
+          "Invalid model metadata/contract: " + exception.getMessage(),
+          exception);
     } catch (IOException exception) {
       throw new ValidationException(
-          "modelMissing", "Unable to read the bundled model artifact.", exception);
+          "modelMissing", "Unable to install the bundled model artifact.", exception);
     } catch (NoSuchAlgorithmException exception) {
       throw new ValidationException(
           "internalError", "SHA-256 is unavailable on this runtime.", exception);
@@ -144,18 +148,16 @@ final class ModelArtifactValidator {
       final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
       final byte[] chunk = new byte[8192];
       int read;
-      while ((read = stream.read(chunk)) >= 0) {
-        if (read > 0) {
-          buffer.write(chunk, 0, read);
-        }
+      while ((read = stream.read(chunk)) != -1) {
+        buffer.write(chunk, 0, read);
       }
-      return new JSONObject(
-          new String(buffer.toByteArray(), java.nio.charset.StandardCharsets.UTF_8));
+      return new JSONObject(buffer.toString(StandardCharsets.UTF_8.name()));
     } catch (IOException | JSONException exception) {
       throw new ValidationException(errorCode, "Unable to read asset: " + assetPath, exception);
     }
   }
 
+  /** Copies the asset and hashes the same bytes in one pass, then installs it atomically. */
   private static File installVerifiedAssetToPrivateFile(
       Context context,
       FlutterPlugin.FlutterAssets flutterAssets,
@@ -164,42 +166,32 @@ final class ModelArtifactValidator {
       throws IOException, NoSuchAlgorithmException, ValidationException {
     final String key = flutterAssets.getAssetFilePathByName(assetPath);
     final File directory = new File(context.getFilesDir(), "indoor_spatial_engine/models");
-    if (!directory.exists() && !directory.mkdirs()) {
-      throw new IOException("Unable to create model directory.");
+    if (!directory.isDirectory() && !directory.mkdirs()) {
+      throw new IOException("Unable to create the model directory.");
     }
     final File destination = new File(directory, "model.ort");
     final File temporary = new File(directory, "model.ort.tmp");
+    final MessageDigest digest = MessageDigest.getInstance("SHA-256");
     try (InputStream input = context.getAssets().open(key);
         FileOutputStream output = new FileOutputStream(temporary, false)) {
       final byte[] buffer = new byte[1024 * 1024];
       int read;
-      while ((read = input.read(buffer)) >= 0) {
-        if (read > 0) {
-          output.write(buffer, 0, read);
-        }
+      while ((read = input.read(buffer)) != -1) {
+        digest.update(buffer, 0, read);
+        output.write(buffer, 0, read);
       }
       output.getFD().sync();
     } catch (IOException exception) {
       Files.deleteIfExists(temporary.toPath());
-      throw new ValidationException("modelMissing", "Unable to copy model asset.", exception);
+      throw new ValidationException("modelMissing", "Unable to copy the model asset.", exception);
     }
 
-    final String temporarySha256;
-    try {
-      temporarySha256 = sha256(temporary);
-    } catch (IOException | NoSuchAlgorithmException exception) {
-      Files.deleteIfExists(temporary.toPath());
-      throw exception;
-    }
-    if (!expectedSha256.equalsIgnoreCase(temporarySha256)) {
+    final String actualSha256 = hex(digest.digest());
+    if (!expectedSha256.equals(actualSha256)) {
       Files.deleteIfExists(temporary.toPath());
       throw new ValidationException(
           "modelIntegrityFailed",
-          "Model SHA-256 mismatch. Expected "
-              + expectedSha256
-              + ", got "
-              + temporarySha256
-              + ".");
+          "Model SHA-256 mismatch. Expected " + expectedSha256 + ", got " + actualSha256 + ".");
     }
 
     try {
@@ -217,48 +209,45 @@ final class ModelArtifactValidator {
     return destination;
   }
 
-  private static String sha256(File file)
-      throws NoSuchAlgorithmException, IOException {
-    final MessageDigest digest = MessageDigest.getInstance("SHA-256");
-    try (InputStream input = new java.io.FileInputStream(file)) {
-      final byte[] buffer = new byte[1024 * 1024];
-      int read;
-      while ((read = input.read(buffer)) >= 0) {
-        if (read > 0) {
-          digest.update(buffer, 0, read);
-        }
-      }
-    }
-    final StringBuilder builder = new StringBuilder(64);
-    for (byte value : digest.digest()) {
-      builder.append(String.format(Locale.ROOT, "%02x", value & 0xff));
+  private static String hex(byte[] bytes) {
+    final StringBuilder builder = new StringBuilder(bytes.length * 2);
+    for (byte value : bytes) {
+      builder.append(Character.forDigit((value >> 4) & 0xF, 16));
+      builder.append(Character.forDigit(value & 0xF, 16));
     }
     return builder.toString();
   }
 
+  /** A JSON string value; org.json's getString() would silently coerce numbers and booleans. */
   private static String requiredString(JSONObject json, String key) throws JSONException {
-    final String value = json.getString(key);
-    if (value.trim().isEmpty()) {
-      throw new JSONException("Empty field: " + key);
+    if (!(json.opt(key) instanceof String value) || value.trim().isEmpty()) {
+      throw new JSONException("Missing or non-string field: " + key);
     }
     return value;
   }
 
-  private static void requireEquals(
-      String code, String label, String expected, String actual)
+  /** A JSON integer; org.json's getInt() would silently truncate 1.5 or parse "1". */
+  private static int requiredPositiveInt(JSONObject json, String key) throws JSONException {
+    if (!(json.opt(key) instanceof Integer value) || value <= 0) {
+      throw new JSONException("Missing or non-integer field: " + key);
+    }
+    return value;
+  }
+
+  private static void requireEquals(String code, String label, String expected, String actual)
       throws ValidationException {
-    if (!expected.equalsIgnoreCase(actual)) {
+    if (!expected.equals(actual)) {
       throw new ValidationException(
           code, label + " mismatch. Expected " + expected + ", got " + actual + ".");
     }
   }
 
-  private static void requireIntEquals(
-      String code, String label, int expected, int actual)
+  private static void requireIntEquals(String label, int expected, int actual)
       throws ValidationException {
     if (expected != actual) {
       throw new ValidationException(
-          code, label + " mismatch. Expected " + expected + ", got " + actual + ".");
+          "modelContractMismatch",
+          label + " mismatch. Expected " + expected + ", got " + actual + ".");
     }
   }
 }

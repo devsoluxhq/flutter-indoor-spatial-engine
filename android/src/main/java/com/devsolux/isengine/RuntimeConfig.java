@@ -3,6 +3,7 @@ package com.devsolux.isengine;
 import java.util.Locale;
 import java.util.Map;
 
+/** Runtime/model configuration decoded from the Dart side. Rejects anything malformed. */
 final class RuntimeConfig {
   enum ProviderFailurePolicy {
     FAIL_CLOSED,
@@ -22,65 +23,33 @@ final class RuntimeConfig {
   final int preprocessingContractVersion;
   final ProviderFailurePolicy providerFailurePolicy;
 
-  private RuntimeConfig(
-      String modelAssetPath,
-      String converterMetadataAssetPath,
-      String contractAssetPath,
-      String expectedModelId,
-      String expectedModelVersion,
-      String expectedSha256,
-      String expectedOnnxRuntimeVersion,
-      int inputContractVersion,
-      int outputContractVersion,
-      int stateContractVersion,
-      int preprocessingContractVersion,
-      ProviderFailurePolicy providerFailurePolicy) {
-    this.modelAssetPath = modelAssetPath;
-    this.converterMetadataAssetPath = converterMetadataAssetPath;
-    this.contractAssetPath = contractAssetPath;
-    this.expectedModelId = expectedModelId;
-    this.expectedModelVersion = expectedModelVersion;
-    this.expectedSha256 = expectedSha256.toLowerCase(Locale.ROOT);
-    this.expectedOnnxRuntimeVersion = expectedOnnxRuntimeVersion;
-    this.inputContractVersion = inputContractVersion;
-    this.outputContractVersion = outputContractVersion;
-    this.stateContractVersion = stateContractVersion;
-    this.preprocessingContractVersion = preprocessingContractVersion;
+  private RuntimeConfig(Map<?, ?> model, ProviderFailurePolicy providerFailurePolicy) {
+    this.modelAssetPath = string(model, "modelAssetPath");
+    this.converterMetadataAssetPath = string(model, "converterMetadataAssetPath");
+    this.contractAssetPath = string(model, "contractAssetPath");
+    this.expectedModelId = string(model, "expectedModelId");
+    this.expectedModelVersion = string(model, "expectedModelVersion");
+    this.expectedSha256 = string(model, "expectedSha256").toLowerCase(Locale.ROOT);
+    this.expectedOnnxRuntimeVersion = string(model, "expectedOnnxRuntimeVersion");
+    this.inputContractVersion = positiveInteger(model, "inputContractVersion");
+    this.outputContractVersion = positiveInteger(model, "outputContractVersion");
+    this.stateContractVersion = positiveInteger(model, "stateContractVersion");
+    this.preprocessingContractVersion = positiveInteger(model, "preprocessingContractVersion");
     this.providerFailurePolicy = providerFailurePolicy;
   }
 
-  @SuppressWarnings("unchecked")
-  static RuntimeConfig fromMap(Map<String, Object> root)
-      throws ModelArtifactValidator.ValidationException {
+  static RuntimeConfig fromMap(Map<?, ?> root) throws ModelArtifactValidator.ValidationException {
     try {
-      final Object modelObject = root.get("model");
-      if (!(modelObject instanceof Map)) {
+      if (!(root.get("model") instanceof Map<?, ?> model)) {
         throw new IllegalArgumentException("Missing model configuration.");
       }
-      final Map<String, Object> model = (Map<String, Object>) modelObject;
-      final String policy = string(root, "providerFailurePolicy");
-      final ProviderFailurePolicy parsedPolicy;
-      if ("allowCpuOnly".equals(policy)) {
-        parsedPolicy = ProviderFailurePolicy.ALLOW_CPU_ONLY;
-      } else if ("failClosed".equals(policy)) {
-        parsedPolicy = ProviderFailurePolicy.FAIL_CLOSED;
-      } else {
-        throw new IllegalArgumentException(
-            "Invalid providerFailurePolicy: " + policy);
-      }
-      return new RuntimeConfig(
-          string(model, "modelAssetPath"),
-          string(model, "converterMetadataAssetPath"),
-          string(model, "contractAssetPath"),
-          string(model, "expectedModelId"),
-          string(model, "expectedModelVersion"),
-          string(model, "expectedSha256"),
-          string(model, "expectedOnnxRuntimeVersion"),
-          positiveInteger(model, "inputContractVersion"),
-          positiveInteger(model, "outputContractVersion"),
-          positiveInteger(model, "stateContractVersion"),
-          positiveInteger(model, "preprocessingContractVersion"),
-          parsedPolicy);
+      final ProviderFailurePolicy policy =
+          switch (string(root, "providerFailurePolicy")) {
+            case "failClosed" -> ProviderFailurePolicy.FAIL_CLOSED;
+            case "allowCpuOnly" -> ProviderFailurePolicy.ALLOW_CPU_ONLY;
+            default -> throw new IllegalArgumentException("Invalid providerFailurePolicy.");
+          };
+      return new RuntimeConfig(model, policy);
     } catch (IllegalArgumentException exception) {
       throw new ModelArtifactValidator.ValidationException(
           "modelContractMismatch",
@@ -89,23 +58,18 @@ final class RuntimeConfig {
     }
   }
 
-  private static String string(Map<String, Object> map, String key) {
-    final Object value = map.get(key);
-    if (!(value instanceof String) || ((String) value).isEmpty()) {
+  private static String string(Map<?, ?> map, String key) {
+    if (!(map.get(key) instanceof String value) || value.trim().isEmpty()) {
       throw new IllegalArgumentException("Missing or invalid field: " + key);
     }
-    return (String) value;
+    return value;
   }
 
-  private static int positiveInteger(Map<String, Object> map, String key) {
-    final Object value = map.get(key);
-    if (!(value instanceof Number)) {
-      throw new IllegalArgumentException("Missing or invalid field: " + key);
+  private static int positiveInteger(Map<?, ?> map, String key) {
+    // Dart ints arrive as Integer when they fit in 32 bits; anything else is invalid here.
+    if (!(map.get(key) instanceof Integer value) || value <= 0) {
+      throw new IllegalArgumentException("Missing or invalid positive integer: " + key);
     }
-    final int parsed = ((Number) value).intValue();
-    if (parsed <= 0) {
-      throw new IllegalArgumentException("Field must be positive: " + key);
-    }
-    return parsed;
+    return value;
   }
 }

@@ -68,6 +68,9 @@ final class ArCoreSessionController implements AutoCloseable {
       }
     });
     if (!started.await(10, TimeUnit.SECONDS)) {
+      // Queue teardown behind the still-running creation so a late session never keeps the
+      // camera open.
+      stop();
       throw new IllegalStateException("Timed out starting ARCore session.");
     }
     if (failure[0] != null) {
