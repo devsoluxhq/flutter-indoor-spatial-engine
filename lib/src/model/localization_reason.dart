@@ -1,0 +1,30 @@
+enum LocalizationUnavailableReason {
+  unsupportedDevice,
+  cameraPermissionDenied,
+  arUnavailable,
+  arSessionInitializationFailed,
+  modelMissing,
+  modelIntegrityFailed,
+  modelMetadataMissing,
+  modelVersionMismatch,
+  modelContractMismatch,
+  modelRuntimeVersionMismatch,
+  modelInitializationFailed,
+  executionProviderUnavailable,
+  executionProviderInitializationFailed,
+  internalError,
+}
+
+enum LocalizationLossReason {
+  arTrackingLost,
+  relocalizing,
+  observationsStale,
+  geometryInconsistent,
+  scaleInvalid,
+  anchorInvalid,
+  modelInferenceFailed,
+  modelOutputInvalid,
+  modelStateInvalid,
+  sessionRestarted,
+  modelSessionRestarted,
+}

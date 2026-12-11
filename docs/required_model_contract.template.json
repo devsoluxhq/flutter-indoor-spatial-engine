@@ -1,0 +1,26 @@
+{
+  "model_id": "REPLACE_WITH_VERIFIED_MODEL_ID",
+  "model_version": "REPLACE_WITH_VERIFIED_MODEL_VERSION",
+  "runtime_adapter": "DO_NOT_SET_UNTIL_ADAPTER_IS_VALIDATED",
+  "input_contract_version": 1,
+  "output_contract_version": 1,
+  "state_contract_version": 1,
+  "preprocessing_contract_version": 1,
+  "coordinate_semantics": "REPLACE_WITH_VERIFIED_TRANSFORM_DIRECTION_AND_AXES",
+  "scale_semantics": "REPLACE_WITH_VERIFIED_SCALE_SEMANTICS",
+  "preprocessing": {
+    "color_order": "REPLACE",
+    "orientation": "REPLACE",
+    "mirroring": "REPLACE",
+    "resize_crop": "REPLACE",
+    "interpolation": "REPLACE",
+    "tensor_layout": "REPLACE",
+    "data_type": "REPLACE",
+    "normalization": "REPLACE",
+    "intrinsics_transform": "REPLACE"
+  },
+  "inputs": "REPLACE_WITH_VERIFIED_NAMES_SHAPES_TYPES_AND_SEMANTICS",
+  "outputs": "REPLACE_WITH_VERIFIED_NAMES_SHAPES_TYPES_AND_SEMANTICS",
+  "state": "REPLACE_WITH_VERIFIED_STATE_INPUT_OUTPUT_RESET_AND_ORDERING_SEMANTICS",
+  "golden_fixtures": "REPLACE_WITH_REFERENCES_TO_VALIDATED_PREPROCESSING_AND_INFERENCE_FIXTURES"
+}
