@@ -1,5 +1,11 @@
 # Final implementation report
 
+> **Historical record.** This is the report written when the plugin was
+> first implemented, before the Flutter toolchains were available and before
+> the project was licensed under MIT. Its verification and license
+> statements are out of date; see `implementation_status.md` and
+> `CHANGELOG.md` for the current state.
+
 ## Scope and status
 
 This repository is a production-shaped, fail-closed Flutter plugin baseline for `indoor_spatial_engine` version `1.0.0` with identifier/namespace `com.devsolux.isengine`. It implements the architecture that can be implemented without guessing the missing model semantics. It is **not production-ready yet** because the uploaded materials do not include the actual verified LingBot/SkySeg `.ort` artifact or its validated input/output/state/preprocessing contract and golden fixtures. Native initialization therefore stops with `modelContractMismatch` after artifact/runtime session validation instead of fabricating inference behavior.

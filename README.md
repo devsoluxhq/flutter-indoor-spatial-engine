@@ -1,182 +1,271 @@
-# indoor_spatial_engine
+# Indoor Spatial Engine
 
-`indoor_spatial_engine` is a Flutter plugin for fail-closed indoor localization on **iOS 26+** and **Android API 27+**.
+[![pub package](https://img.shields.io/pub/v/indoor_spatial_engine.svg)](https://pub.dev/packages/indoor_spatial_engine)
+[![pub points](https://img.shields.io/pub/points/indoor_spatial_engine)](https://pub.dev/packages/indoor_spatial_engine/score)
+[![publisher](https://img.shields.io/pub/publisher/indoor_spatial_engine)](https://pub.dev/publishers/devsolux.com/packages)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/devsoluxhq/flutter-indoor-spatial-engine/blob/main/LICENSE)
+![platforms: Android | iOS](https://img.shields.io/badge/platforms-Android%20%7C%20iOS-informational)
 
-- Package: `indoor_spatial_engine`
-- Version: `1.0.0`
-- Flutter SDK: `3.50.3+` (stable) with bundled Dart `3.14.3+`
-- Identifier / Android namespace / channel prefix: `com.devsolux.isengine`
-- iOS minimum deployment target: `26.0`
-- Android `minSdk`: `27`
-- Android `compileSdk` / `targetSdk`: `36`
-- ONNX Runtime: `1.30.0` on iOS and Android
-- Preferred iOS EP: CoreML, with normal ORT CPU fallback for unsupported nodes
-- Preferred Android EP: NNAPI, with normal ORT CPU fallback for unsupported nodes
-- AR authority: ARKit on iOS, ARCore on Android
+A fail-closed indoor localization runtime for Flutter. It combines native AR
+tracking (ARKit on iOS, ARCore on Android) with geometry from a verified
+ONNX Runtime model, aligns both in time with deterministic Dart spatial
+fusion, and reports a pose only when the evidence is current and consistent.
 
-## Current implementation status
+> **Status of 1.0.0: model inference is intentionally disabled.**
+> The runtime boundary is complete: AR session ownership, model artifact
+> validation, ONNX Runtime session creation with CoreML or NNAPI,
+> deterministic fusion, typed states, and a serialized lifecycle. No verified
+> model contract ships with this release, so `initialize()` validates your
+> model artifact and ONNX Runtime session and then fails with
+> `modelContractMismatch` on every device. The engine never guesses tensor
+> names, preprocessing, or output semantics. See
+> [Production inference](#production-inference).
 
-The package contains the runtime architecture, artifact validation, native AR session ownership, ONNX Runtime session configuration, deterministic spatial fusion, lifecycle handling, typed states/reasons, diagnostics, and tests.
+## Features
 
-It intentionally **fails closed before model inference** because the supplied inputs do not include the verified LingBot/SkySeg model artifact or the model-specific input/output/state/preprocessing contract. The supplied `skyseg-ort-converter.zip` only converts an externally supplied ONNX model into a portable ORT artifact and emits conversion metadata; it does not define the missing model semantics.
+- **Fail-closed states.** A sealed `LocalizationState` hierarchy
+  (`Initializing`, `Tracking`, `Degraded`, `Lost`, `Unavailable`). Only
+  `Tracking.pose` is usable; every other state carries a typed reason.
+- **Single AR owner.** ARKit or ARCore is the only camera and session owner.
+  Poses carry native monotonic capture timestamps (microseconds) and AR
+  session epochs.
+- **Artifact validation before any inference.** The model's SHA-256,
+  converter metadata, semantic contract identity and versions, and the linked
+  ONNX Runtime version are checked before a session is created.
+- **ONNX Runtime 1.30.0** with the CoreML execution provider on iOS and NNAPI
+  on Android. A CPU-only session after a provider failure is an explicit
+  opt-in.
+- **Deterministic fusion.** Bounded pose history, temporal matching, epoch,
+  staleness, and out-of-order rejection, and freshness, scale, and geometry
+  gating. Bad evidence drops the anchor, so stale tracking cannot come back.
+- **Serialized lifecycle.** `initialize`, `start`, `stop`, and `dispose` run
+  one at a time in call order, and only one engine can own the native runtime.
+- **Diagnostics stream** with the platform, model identity, ONNX Runtime
+  version, and execution provider status.
 
-That is deliberate: this package never fabricates tensor names, shapes, image normalization, state progression, coordinate semantics, or output decoding.
+## Platform support
 
-## Architecture
+| Platform | Minimum OS | AR framework | ONNX Runtime | Preferred execution provider |
+|---|---|---|---|---|
+| Android | API 27 (Android 8.1) | ARCore `1.54.0`, AR Required | `onnxruntime-android` `1.30.0` | NNAPI |
+| iOS | 26.0 | ARKit world tracking | `onnxruntime-objc` `1.30.0` (CocoaPods) | CoreML |
 
-```text
-ARKit / ARCore (sole camera owner)
-        │
-        ├── metric device pose + native monotonic timestamp
-        │
-        └── camera observation (consumed natively once model adapter exists)
-                     │
-                     ▼
-          verified ORT model session
-          CoreML / NNAPI + CPU fallback
-                     │
-                     ▼
-            GeometryObservation
-                     │
-                     ├────────── AR pose history
-                     ▼
-             SpatialFusionEngine
-                     │
-                     ▼
-             LocalizationState
+Web, macOS, Windows, and Linux are not supported.
+
+Verification for 1.0.0: Dart unit tests cover fusion, transforms, event
+decoding, lifecycle, and runtime ownership; the Android plugin builds in a
+release APK and its JVM unit tests pass. The iOS Objective-C sources are
+compile-checked, but a full iOS build could not be verified at release time
+(see the [changelog](https://github.com/devsoluxhq/flutter-indoor-spatial-engine/blob/v1.0.0/CHANGELOG.md)).
+The plugin has not been validated on physical devices.
+
+## Installation
+
+```sh
+flutter pub add indoor_spatial_engine
 ```
 
-Responsibilities do not overlap: native AR owns tracking/camera/timestamps; ONNX Runtime owns tensor execution; the model adapter will own preprocessing/state/output decoding; Dart fusion owns temporal/coordinate alignment and deterministic usability gating.
+or add it to `pubspec.yaml`:
 
-## Model preparation
+```yaml
+dependencies:
+  indoor_spatial_engine: ^1.0.0
+```
 
-Model conversion stays **outside** this mobile package. The supplied converter is consumed as an external build prerequisite; this repository validates the metadata format it emits (`output_sha256`, `onnxruntime_version`, and related provenance fields).
+Requires Flutter 3.50.3 or newer (Dart 3.14.3 or newer).
 
-See [`docs/model_preparation.md`](docs/model_preparation.md) for the exact external command and recorded converter hashes.
+### Android
 
-A production bundle must provide three Flutter assets:
+- Set `minSdk = 27` in the app's `android/app/build.gradle.kts`.
+- Use Android Gradle Plugin 9.1.1+ and Gradle 9.3.1+ (Flutter 3.50 minimums).
+- The plugin manifest adds the `CAMERA` permission, requires the
+  `android.hardware.camera.ar` feature, and marks ARCore as required
+  (`com.google.ar.core` = `required`). Google Play therefore offers the app
+  only to ARCore-supported devices.
+- Google Play Services for AR must be installed and up to date. The plugin
+  does not prompt for installation; it reports `arUnavailable` (or
+  `unsupportedDevice`) instead.
+- The camera permission is requested when `start()` runs.
 
-1. the verified `.ort` model;
+### iOS
+
+- Set the deployment target to 26.0 (`platform :ios, '26.0'` in the `Podfile`
+  and in the Runner project).
+- Add `NSCameraUsageDescription` to `ios/Runner/Info.plist`. The plugin never
+  supplies permission text on the app's behalf.
+- Use the UIScene lifecycle with `FlutterSceneDelegate`, as current Flutter
+  templates do; background and foreground handling relies on it.
+- The plugin is distributed through CocoaPods. Swift Package Manager is not
+  supported yet because ONNX Runtime publishes its iOS runtime only as
+  CocoaPods.
+- The pod ships a privacy manifest: no tracking, no collected data, and no
+  required-reason APIs.
+
+## Model assets
+
+A model bundle consists of three Flutter assets declared by the application:
+
+1. the verified ONNX Runtime model (`.ort`);
 2. the converter-generated `<model>.ort.metadata.json`;
-3. a separately validated model contract JSON defining the LingBot/SkySeg semantics required by the runtime.
-
-## Application setup
-
-Declare the model assets in the consuming application's `pubspec.yaml`:
+3. a separately reviewed semantic contract JSON for the model.
 
 ```yaml
 flutter:
   assets:
-    - assets/indoor/lingbot.ort
-    - assets/indoor/lingbot.ort.metadata.json
-    - assets/indoor/lingbot.contract.json
+    - assets/indoor/model.ort
+    - assets/indoor/model.ort.metadata.json
+    - assets/indoor/model.contract.json
 ```
 
-Create the engine with the immutable approved artifact identity:
+Model conversion stays outside the app. See
+[model preparation](https://github.com/devsoluxhq/flutter-indoor-spatial-engine/blob/v1.0.0/docs/model_preparation.md)
+and the
+[contract template](https://github.com/devsoluxhq/flutter-indoor-spatial-engine/blob/v1.0.0/docs/required_model_contract.template.json).
+
+## Usage
 
 ```dart
-final engine = IndoorSpatialEngine(
-  config: IndoorSpatialEngineConfig(
-    model: const ModelArtifactSpec(
-      modelAssetPath: 'assets/indoor/lingbot.ort',
-      converterMetadataAssetPath: 'assets/indoor/lingbot.ort.metadata.json',
-      contractAssetPath: 'assets/indoor/lingbot.contract.json',
-      expectedModelId: 'YOUR_VERIFIED_MODEL_ID',
-      expectedModelVersion: 'YOUR_VERIFIED_MODEL_VERSION',
-      expectedSha256: '0000000000000000000000000000000000000000000000000000000000000000',
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:indoor_spatial_engine/indoor_spatial_engine.dart';
+
+Future<IndoorSpatialEngine?> startLocalization() async {
+  final engine = IndoorSpatialEngine(
+    config: const IndoorSpatialEngineConfig(
+      model: ModelArtifactSpec(
+        modelAssetPath: 'assets/indoor/model.ort',
+        converterMetadataAssetPath: 'assets/indoor/model.ort.metadata.json',
+        contractAssetPath: 'assets/indoor/model.contract.json',
+        // Replace with the identity, version, and SHA-256 of your approved
+        // model. Never ship placeholder values.
+        expectedModelId: 'your-model-id',
+        expectedModelVersion: 'your-model-version',
+        expectedSha256:
+            '0000000000000000000000000000000000000000000000000000000000000000',
+      ),
     ),
-  ),
-);
+  );
 
-await engine.initialize();
-await engine.start();
+  final subscription = engine.localization.listen((state) {
+    switch (state) {
+      case Tracking(:final pose, :final quality):
+        // The only usable pose.
+        debugPrint('${pose.positionMeters} in ${pose.frameId} ($quality)');
+      case Degraded():
+        // Evidence is insufficient for a current pose.
+        break;
+      case Lost(:final reason):
+        // Unusable until fresh evidence arrives.
+        debugPrint('lost: $reason');
+      case Unavailable(:final reason, :final message):
+        // A capability, the model, or the runtime cannot operate.
+        debugPrint('unavailable: $reason $message');
+      case Initializing():
+        break;
+    }
+  });
 
-final subscription = engine.localization.listen((state) {
-  switch (state) {
-    case Tracking():
-      // Only Tracking.pose is currently usable.
-    case Degraded():
-      // Evidence is insufficient for a current usable pose.
-    case Lost():
-      // Localization is unusable; lastKnownPose is diagnostic history only.
-    case Unavailable():
-      // Required capability/model/runtime cannot operate.
-    case Initializing():
-      // Awaiting fresh valid evidence.
+  try {
+    await engine.start(); // Initializes first when needed.
+    return engine;
+  } on PlatformException catch (error) {
+    // In 1.0.0 this is `modelContractMismatch` on every device; see
+    // "Production inference". The failed engine is released here.
+    debugPrint('start failed: ${error.code}');
+    await subscription.cancel();
+    await engine.dispose();
+    return null;
   }
-});
+}
 ```
 
-Lifecycle calls run one at a time in call order, so overlapping `initialize`, `start`, `stop`, and `dispose` calls never race. `stop()` leaves the state at `Lost(reason: LocalizationLossReason.stopped)`; evidence that arrives while the engine is not running is ignored, and a native loss or an app moving to the background drops the anchor until fresh geometry evidence arrives. The native runtime exists once per Flutter engine, so only one `IndoorSpatialEngine` may own it at a time: dispose the current engine before initializing another one.
+When the app no longer needs localization, call `stop()` to pause tracking
+or `dispose()` to release the native runtime and close both streams.
 
-By default, failure to initialize the preferred hardware execution provider is fail-closed. `ExecutionProviderFailurePolicy.allowCpuOnly` is available only as an explicit application decision. CPU fallback for unsupported graph nodes remains part of a successfully configured CoreML/NNAPI session either way.
+### Lifecycle
 
-## Coordinate and time contract
+- `initialize()` validates the artifact and prepares the native runtime;
+  `start()` initializes first when needed and then starts AR tracking.
+- Calls run one at a time in call order, so overlapping calls never race.
+  Calls after `dispose()` fail through their `Future`.
+- `stop()` reports `Lost(reason: LocalizationLossReason.stopped)`. Evidence
+  that arrives while the engine is not running is ignored.
+- A native loss, an AR session reset, or the app moving to the background
+  drops the anchor; only fresh geometry evidence restores `Tracking`.
+- The native runtime exists once per Flutter engine. A second
+  `IndoorSpatialEngine` is rejected with a `StateError` until the first one is
+  disposed.
+- Native work (validation, ONNX Runtime, AR session control) runs off the UI
+  thread; states and diagnostics are delivered on the platform main thread and
+  published on asynchronous broadcast streams.
 
-The shared convention is:
+### Configuration
 
-- right-handed coordinates;
-- meters;
-- `+X` right, `+Y` up, `-Z` forward at identity;
-- quaternion order `[x, y, z, w]`;
-- `SpatialPose` means **device -> current localization frame**;
-- AR/model observations use capture/source monotonic timestamps in microseconds;
-- inference-completion time is never substituted for observation time;
-- AR session epoch and model epoch are independent.
+- `ExecutionProviderFailurePolicy.failClosed` (default) fails initialization
+  when CoreML or NNAPI cannot be initialized. `allowCpuOnly` continues with a
+  CPU-only ONNX Runtime session and should be an explicit product decision.
+  A configured CoreML or NNAPI session keeps the normal CPU fallback for
+  unsupported graph nodes either way.
+- `SpatialFusionConfig` sets the timestamp skew, geometry age, and pose
+  history limits used by fusion.
 
-## Platform configuration
+### Coordinate and time contract
 
-### Android
+- Right-handed coordinates in meters: `+X` right, `+Y` up, `-Z` forward at
+  identity. Quaternions use `[x, y, z, w]` order.
+- `SpatialPose` is the transform from device coordinates into the current
+  localization frame (`frameId`).
+- Timestamps are native monotonic capture times in microseconds. Inference
+  completion time is never substituted for observation time.
+- AR session epochs and model epochs are independent; evidence from an older
+  epoch is rejected.
 
-The plugin pins:
+## Production inference
 
-```text
-minSdk 27
-compileSdk 36
-targetSdk 36 (lint and unit tests; the consuming app sets its own targetSdk)
-com.google.ar:core:1.54.0
-com.microsoft.onnxruntime:onnxruntime-android:1.30.0
-```
+Production localization needs a verified model package that defines:
 
-The manifest declares camera permission and AR Required metadata. ARCore is the sole camera/session owner. Model validation, ONNX Runtime, and ARCore session control run on one background thread; replies and events are delivered on the main thread. Initialization requires Google Play Services for AR to be installed and current (`SUPPORTED_INSTALLED`), and the loaded ONNX Runtime library must report the model's expected version.
-
-The consuming application supplies the Android toolchain. Flutter 3.50 requires at least Android Gradle Plugin 9.1.1 and Gradle 9.3.1, and the application's `minSdk` must be raised to `27` to match this plugin.
-
-### iOS
-
-The podspec pins:
-
-```text
-iOS deployment target 26.0
-onnxruntime-objc 1.30.0
-```
-
-CoreML is registered before ORT session creation. ARKit is the sole camera/session owner. The consuming iOS application must provide an `NSCameraUsageDescription` entry in its `Info.plist`; the plugin never supplies application-facing permission copy on the app's behalf.
-
-Artifact validation and ORT session creation run on a background queue; ARKit callbacks and events stay on the main thread. Background/foreground handling uses Flutter's scene lifecycle (`addSceneDelegate:`), so the app must use the UIScene lifecycle with `FlutterSceneDelegate`, as current Flutter templates do. The linked ONNX Runtime must report the model's expected version (`ORTVersion()`). The pod ships a privacy manifest (`PrivacyInfo.xcprivacy`) declaring no tracking, no collected data, and no required-reason APIs.
-
-## Verification
-
-The repository includes deterministic Dart tests for transforms, fusion, timestamp/epoch rejection, lifecycle/error-state behavior, and native-runtime ownership, a widget test for the example, and JVM unit tests for the Android configuration parser (`./gradlew :indoor_spatial_engine:testDebugUnitTest` from a generated host app). Physical-device validation remains mandatory for CoreML/NNAPI execution, numerical parity, camera preprocessing, sustained latency, memory, and thermal behavior.
-
-Every change must pass `flutter analyze --fatal-infos --fatal-warnings`, `flutter test`, `dart format --output=none --set-exit-if-changed lib test example/lib example/test`, an Android release build, the plugin's Android lint (`abortOnError`, `warningsAsErrors`), and an iOS build (`flutter build ios --no-codesign`) in the target toolchains before release. See `CHANGELOG.md` for the most recent verification status; device validation is still required.
-
-## What is still required for production inference
-
-The missing external model package must include the actual `.ort` artifact plus validated fixtures/contracts for:
-
-- input names, shapes, data types, RGB/BGR ordering;
-- orientation/mirroring/resize/crop/interpolation;
+- input names, shapes, data types, and RGB/BGR order;
+- orientation, mirroring, resize, crop, and interpolation;
 - normalization and tensor layout;
 - transformed camera intrinsics;
-- state inputs/outputs and reset semantics;
-- output tensor names/shapes/types;
-- pose/geometry decoding;
+- state inputs and outputs and their reset semantics;
+- output tensor names, shapes, and types, and pose or geometry decoding;
 - coordinate-frame and scale semantics;
 - golden preprocessing and inference fixtures.
 
-Until those are supplied and implemented, initialization returns `modelContractMismatch` by design.
+The native inference adapter is implemented only against such a verified
+contract. Until then, initialization fails with `modelContractMismatch`, by
+design. Physical-device validation of CoreML/NNAPI execution, numerical
+parity, latency, memory, and thermal behavior is also still required.
+
+## Example
+
+[`example/`](https://github.com/devsoluxhq/flutter-indoor-spatial-engine/tree/v1.0.0/example)
+contains a diagnostics app. It ships no model and refuses to start until a
+verified model bundle is configured. Its README explains how to generate the
+Android and iOS runners.
+
+## Documentation
+
+- [API reference](https://pub.dev/documentation/indoor_spatial_engine/latest/)
+- [Changelog](https://github.com/devsoluxhq/flutter-indoor-spatial-engine/blob/v1.0.0/CHANGELOG.md)
+- [Model preparation](https://github.com/devsoluxhq/flutter-indoor-spatial-engine/blob/v1.0.0/docs/model_preparation.md)
+
+## Contributing and support
+
+Report bugs and request features in the
+[issue tracker](https://github.com/devsoluxhq/flutter-indoor-spatial-engine/issues).
+See
+[CONTRIBUTING.md](https://github.com/devsoluxhq/flutter-indoor-spatial-engine/blob/main/CONTRIBUTING.md)
+for local checks, and
+[SECURITY.md](https://github.com/devsoluxhq/flutter-indoor-spatial-engine/blob/main/SECURITY.md)
+to report vulnerabilities privately.
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE). Third-party notices are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+MIT. See
+[LICENSE](https://github.com/devsoluxhq/flutter-indoor-spatial-engine/blob/main/LICENSE)
+and the
+[third-party notices](https://github.com/devsoluxhq/flutter-indoor-spatial-engine/blob/main/THIRD_PARTY_NOTICES.md).

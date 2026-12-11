@@ -1,7 +1,34 @@
-# Technical example
+# indoor_spatial_engine example
 
-This directory contains the Flutter-side technical diagnostics example source. It intentionally contains no model and starts disabled.
+A diagnostics app for `indoor_spatial_engine`. It shows the localization
+state, platform, AR framework, ONNX Runtime version, execution provider
+status, and epochs, with Start and Stop actions.
 
-The current build environment did not have the Flutter SDK, so Android/iOS example runner projects were not generated here. With Flutter 3.50.3+ installed, generate the host runners once from this directory, preserve `lib/main.dart` and `pubspec.yaml`, raise the generated Android `minSdk` to `27` and the iOS deployment target to `26.0` (Podfile and Runner project), then add the verified model assets described in `assets/model/README.md`.
+The example ships no model and starts disabled: `Start` reports that a
+verified model bundle is required. To use it with a real model, add the
+verified `.ort` artifact, its converter metadata, and its semantic contract as
+described in `assets/model/README.md`, list them in `pubspec.yaml`, set the
+expected identity, version, and SHA-256 in `lib/main.dart`, and enable
+`_configured`.
 
-The example is diagnostics-only; it does not implement indoor routing, map UI, navigation, voice, accounts, backend logic, or other application responsibilities.
+## Running
+
+The repository does not include Android or iOS runner projects. Generate them
+once from this directory with Flutter 3.50.3 or newer, keeping `lib/` and
+`pubspec.yaml`:
+
+```sh
+flutter create --platforms=android,ios .
+```
+
+Then:
+
+- Android: set `minSdk = 27` in `android/app/build.gradle.kts`.
+- iOS: set the deployment target to 26.0 in `ios/Podfile`
+  (`platform :ios, '26.0'`) and in the Runner project, and add
+  `NSCameraUsageDescription` to `ios/Runner/Info.plist`.
+
+The widget test runs without runners: `flutter test`.
+
+The example covers diagnostics only; it has no maps, routing, or other
+application features.

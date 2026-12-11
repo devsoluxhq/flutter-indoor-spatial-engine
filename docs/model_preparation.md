@@ -12,7 +12,9 @@ The implementation was designed against the user-supplied archive `skyseg-ort-co
 | `convert_skyseg.zsh` | `cdd81f2613a14aa8666a516c362320dd8210e6dd497a35e965f85f722c7d7429` |
 | `RUNTIME_CONFIGURATION.md` | `3f111073246863c40049757aca7ebf1019df56a123ec269aac772278ae437cb3` |
 
-The converter is macOS/Apple-Silicon tooling. Do not invoke it from Gradle, Xcode build phases, Dart, or the mobile application.
+The repository keeps an unmodified copy of the converter script and its
+runtime notes in `tool/` (same SHA-256 values). `tool/` and `docs/` are
+not part of the published package. The converter is macOS/Apple-Silicon tooling. Do not invoke it from Gradle, Xcode build phases, Dart, or the mobile application.
 
 ## Pinned conversion/runtime version
 
