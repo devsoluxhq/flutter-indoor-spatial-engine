@@ -1,10 +1,7 @@
 import '../fusion/spatial_fusion_config.dart';
 import 'model_artifact.dart';
 
-enum ExecutionProviderFailurePolicy {
-  failClosed,
-  allowCpuOnly,
-}
+enum ExecutionProviderFailurePolicy { failClosed, allowCpuOnly }
 
 final class IndoorSpatialEngineConfig {
   const IndoorSpatialEngineConfig({
@@ -18,7 +15,7 @@ final class IndoorSpatialEngineConfig {
   final ExecutionProviderFailurePolicy providerFailurePolicy;
 
   Map<String, Object> toMap() => <String, Object>{
-        'model': model.toMap(),
-        'providerFailurePolicy': providerFailurePolicy.name,
-      };
+    'model': model.toMap(),
+    'providerFailurePolicy': providerFailurePolicy.name,
+  };
 }

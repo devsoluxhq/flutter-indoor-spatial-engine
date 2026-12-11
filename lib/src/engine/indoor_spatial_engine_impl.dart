@@ -12,11 +12,9 @@ import '../runtime/indoor_spatial_engine_config.dart';
 import 'engine_lifecycle.dart';
 
 final class IndoorSpatialEngine {
-  IndoorSpatialEngine({
-    required this.config,
-    IndoorSpatialPlatform? platform,
-  })  : _platform = platform ?? MethodChannelIndoorSpatialPlatform(),
-        _fusion = SpatialFusionEngine(config.fusion);
+  IndoorSpatialEngine({required this.config, IndoorSpatialPlatform? platform})
+    : _platform = platform ?? MethodChannelIndoorSpatialPlatform(),
+      _fusion = SpatialFusionEngine(config.fusion);
 
   final IndoorSpatialEngineConfig config;
   final IndoorSpatialPlatform _platform;
@@ -46,10 +44,12 @@ final class IndoorSpatialEngine {
     _nativeSubscription = _platform.events.listen(
       _handleNativeEvent,
       onError: (Object error, StackTrace _) {
-        _emit(Unavailable(
-          reason: LocalizationUnavailableReason.internalError,
-          message: 'Native event stream failed: $error',
-        ));
+        _emit(
+          Unavailable(
+            reason: LocalizationUnavailableReason.internalError,
+            message: 'Native event stream failed: $error',
+          ),
+        );
       },
     );
 
@@ -57,17 +57,21 @@ final class IndoorSpatialEngine {
       await _platform.initialize(config);
       _lifecycle = EngineLifecycle.initialized;
     } on PlatformException catch (error) {
-      _emit(Unavailable(
-        reason: _unavailableReason(error.code),
-        message: error.message,
-      ));
+      _emit(
+        Unavailable(
+          reason: _unavailableReason(error.code),
+          message: error.message,
+        ),
+      );
       await _cleanupFailedInitialization();
       rethrow;
     } catch (error) {
-      _emit(Unavailable(
-        reason: LocalizationUnavailableReason.internalError,
-        message: error.toString(),
-      ));
+      _emit(
+        Unavailable(
+          reason: LocalizationUnavailableReason.internalError,
+          message: error.toString(),
+        ),
+      );
       await _cleanupFailedInitialization();
       rethrow;
     }
@@ -90,10 +94,12 @@ final class IndoorSpatialEngine {
       await _platform.start();
       _lifecycle = EngineLifecycle.running;
     } on PlatformException catch (error) {
-      _emit(Unavailable(
-        reason: _unavailableReason(error.code),
-        message: error.message,
-      ));
+      _emit(
+        Unavailable(
+          reason: _unavailableReason(error.code),
+          message: error.message,
+        ),
+      );
       rethrow;
     }
   }

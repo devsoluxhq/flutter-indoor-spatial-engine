@@ -22,20 +22,20 @@ final class SpatialPose {
   final CoordinateFrameId frameId;
 
   SpatialPose withTimestamp(int newTimestampUs) => SpatialPose(
-        positionMeters: positionMeters,
-        orientation: orientation,
-        timestampUs: newTimestampUs,
-        sessionEpoch: sessionEpoch,
-        frameId: frameId,
-      );
+    positionMeters: positionMeters,
+    orientation: orientation,
+    timestampUs: newTimestampUs,
+    sessionEpoch: sessionEpoch,
+    frameId: frameId,
+  );
 
   Map<String, Object> toMap() => <String, Object>{
-        'position': positionMeters.toList(),
-        'orientation': orientation.toList(),
-        'timestampUs': timestampUs,
-        'sessionEpoch': sessionEpoch,
-        'frameId': frameId.value,
-      };
+    'position': positionMeters.toList(),
+    'orientation': orientation.toList(),
+    'timestampUs': timestampUs,
+    'sessionEpoch': sessionEpoch,
+    'frameId': frameId.value,
+  };
 
   @override
   String toString() =>
@@ -45,7 +45,7 @@ final class SpatialPose {
 
 final class RigidTransform {
   RigidTransform({required this.translation, required Quaternion rotation})
-      : rotation = rotation.normalized() {
+    : rotation = rotation.normalized() {
     if (!translation.isFinite || !this.rotation.isFinite) {
       throw ArgumentError('RigidTransform values must be finite.');
     }
@@ -60,9 +60,9 @@ final class RigidTransform {
   );
 
   RigidTransform compose(RigidTransform child) => RigidTransform(
-        translation: translation + rotation.rotate(child.translation),
-        rotation: rotation * child.rotation,
-      );
+    translation: translation + rotation.rotate(child.translation),
+    rotation: rotation * child.rotation,
+  );
 
   RigidTransform inverse() {
     final inverseRotation = rotation.inverse().normalized();
@@ -73,7 +73,7 @@ final class RigidTransform {
   }
 
   factory RigidTransform.fromPose(SpatialPose pose) => RigidTransform(
-        translation: pose.positionMeters,
-        rotation: pose.orientation,
-      );
+    translation: pose.positionMeters,
+    rotation: pose.orientation,
+  );
 }

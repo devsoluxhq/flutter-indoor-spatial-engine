@@ -1,5 +1,1 @@
-enum LocalizationQuality {
-  good,
-  limited,
-  unusable,
-}
+enum LocalizationQuality { good, limited, unusable }

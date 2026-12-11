@@ -30,9 +30,6 @@ void main() {
     });
 
     expect(event, isA<NativeUnavailableEvent>());
-    expect(
-      (event as NativeUnavailableEvent).reason.name,
-      'internalError',
-    );
+    expect((event as NativeUnavailableEvent).reason.name, 'internalError');
   });
 }

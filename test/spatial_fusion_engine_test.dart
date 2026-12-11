@@ -23,32 +23,36 @@ void main() {
     expect(anchored, isA<Tracking>());
     expect((anchored as Tracking).pose.positionMeters.x, closeTo(10, 1e-9));
 
-    final moved = fusion.addArSample(
-      _ar(timestampUs: 1_100_000, x: 1),
-    );
+    final moved = fusion.addArSample(_ar(timestampUs: 1_100_000, x: 1));
     expect(moved, isA<Tracking>());
     expect((moved as Tracking).pose.positionMeters.x, closeTo(11, 1e-9));
     expect(moved.pose.frameId, const CoordinateFrameId('model:fixture'));
   });
 
-  test('limited AR tracking degrades instead of publishing a new usable pose', () {
-    final fusion = SpatialFusionEngine(config);
-    fusion.addArSample(_ar(timestampUs: 1_000_000, x: 0));
-    fusion.addGeometryObservation(
-      _geometry(timestampUs: 1_000_000, modelX: 10),
-    );
+  test(
+    'limited AR tracking degrades instead of publishing a new usable pose',
+    () {
+      final fusion = SpatialFusionEngine(config);
+      fusion.addArSample(_ar(timestampUs: 1_000_000, x: 0));
+      fusion.addGeometryObservation(
+        _geometry(timestampUs: 1_000_000, modelX: 10),
+      );
 
-    final degraded = fusion.addArSample(
-      _ar(
-        timestampUs: 1_100_000,
-        x: 1,
-        trackingState: ArTrackingState.limited,
-      ),
-    );
+      final degraded = fusion.addArSample(
+        _ar(
+          timestampUs: 1_100_000,
+          x: 1,
+          trackingState: ArTrackingState.limited,
+        ),
+      );
 
-    expect(degraded, isA<Degraded>());
-    expect((degraded as Degraded).lastKnownPose?.positionMeters.x, closeTo(10, 1e-9));
-  });
+      expect(degraded, isA<Degraded>());
+      expect(
+        (degraded as Degraded).lastKnownPose?.positionMeters.x,
+        closeTo(10, 1e-9),
+      );
+    },
+  );
 
   test('stale geometry becomes lost', () {
     final fusion = SpatialFusionEngine(config);
@@ -57,9 +61,7 @@ void main() {
       _geometry(timestampUs: 1_000_000, modelX: 10),
     );
 
-    final state = fusion.addArSample(
-      _ar(timestampUs: 3_600_001, x: 1),
-    );
+    final state = fusion.addArSample(_ar(timestampUs: 3_600_001, x: 1));
 
     expect(state, isA<Lost>());
     expect((state as Lost).reason, LocalizationLossReason.observationsStale);
@@ -168,17 +170,16 @@ ArSample _ar({
   required double x,
   int arEpoch = 1,
   ArTrackingState trackingState = ArTrackingState.tracking,
-}) =>
-    ArSample(
-      pose: SpatialPose(
-        positionMeters: Vector3(x, 0, 0),
-        orientation: Quaternion.identity,
-        timestampUs: timestampUs,
-        sessionEpoch: arEpoch,
-        frameId: CoordinateFrameId('ar:$arEpoch'),
-      ),
-      trackingState: trackingState,
-    );
+}) => ArSample(
+  pose: SpatialPose(
+    positionMeters: Vector3(x, 0, 0),
+    orientation: Quaternion.identity,
+    timestampUs: timestampUs,
+    sessionEpoch: arEpoch,
+    frameId: CoordinateFrameId('ar:$arEpoch'),
+  ),
+  trackingState: trackingState,
+);
 
 GeometryObservation _geometry({
   required int timestampUs,
@@ -187,18 +188,17 @@ GeometryObservation _geometry({
   int modelEpoch = 1,
   bool geometryConsistent = true,
   bool scaleValid = true,
-}) =>
-    GeometryObservation(
-      devicePoseInModelFrame: SpatialPose(
-        positionMeters: Vector3(modelX, 0, 0),
-        orientation: Quaternion.identity,
-        timestampUs: timestampUs,
-        sessionEpoch: arEpoch,
-        frameId: const CoordinateFrameId('model:fixture'),
-      ),
-      sourceTimestampUs: timestampUs,
-      arSessionEpoch: arEpoch,
-      modelEpoch: modelEpoch,
-      geometryConsistent: geometryConsistent,
-      scaleValid: scaleValid,
-    );
+}) => GeometryObservation(
+  devicePoseInModelFrame: SpatialPose(
+    positionMeters: Vector3(modelX, 0, 0),
+    orientation: Quaternion.identity,
+    timestampUs: timestampUs,
+    sessionEpoch: arEpoch,
+    frameId: const CoordinateFrameId('model:fixture'),
+  ),
+  sourceTimestampUs: timestampUs,
+  arSessionEpoch: arEpoch,
+  modelEpoch: modelEpoch,
+  geometryConsistent: geometryConsistent,
+  scaleValid: scaleValid,
+);

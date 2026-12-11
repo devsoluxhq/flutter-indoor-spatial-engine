@@ -12,7 +12,7 @@ import 'temporal_pose_buffer.dart';
 
 final class SpatialFusionEngine {
   SpatialFusionEngine(this.config)
-      : _poses = TemporalPoseBuffer(capacity: config.maxPoseBufferSamples);
+    : _poses = TemporalPoseBuffer(capacity: config.maxPoseBufferSamples);
 
   final SpatialFusionConfig config;
   final TemporalPoseBuffer _poses;
@@ -122,8 +122,8 @@ final class SpatialFusionEngine {
             )
           : _evaluate(latest);
     }
-    final skewUs =
-        (sourceAr.pose.timestampUs - observation.sourceTimestampUs).abs();
+    final skewUs = (sourceAr.pose.timestampUs - observation.sourceTimestampUs)
+        .abs();
     if (skewUs > config.maxTimestampSkewUs) {
       return _modelFromAr == null
           ? Lost(
@@ -133,8 +133,9 @@ final class SpatialFusionEngine {
           : _evaluate(latest);
     }
 
-    final modelFromDevice =
-        RigidTransform.fromPose(observation.devicePoseInModelFrame);
+    final modelFromDevice = RigidTransform.fromPose(
+      observation.devicePoseInModelFrame,
+    );
     final arFromDevice = RigidTransform.fromPose(sourceAr.pose);
     _modelFromAr = modelFromDevice.compose(arFromDevice.inverse());
     _anchorArEpoch = observation.arSessionEpoch;
@@ -210,7 +211,8 @@ final class SpatialFusionEngine {
       frameId: frameId,
     );
     _lastKnownPose = pose;
-    final quality = skewUs <= config.goodTimestampSkewUs &&
+    final quality =
+        skewUs <= config.goodTimestampSkewUs &&
             latest.trackingState == ArTrackingState.tracking
         ? LocalizationQuality.good
         : LocalizationQuality.limited;

@@ -12,14 +12,19 @@ abstract interface class IndoorSpatialPlatform {
   Future<void> dispose();
 }
 
-final class MethodChannelIndoorSpatialPlatform implements IndoorSpatialPlatform {
+final class MethodChannelIndoorSpatialPlatform
+    implements IndoorSpatialPlatform {
   MethodChannelIndoorSpatialPlatform({
     MethodChannel? methodChannel,
     EventChannel? eventChannel,
-  })  : _methodChannel = methodChannel ??
-            const MethodChannel('com.devsolux.isengine/indoor_spatial_engine'),
-        _eventChannel = eventChannel ??
-            const EventChannel('com.devsolux.isengine/indoor_spatial_engine/events');
+  }) : _methodChannel =
+           methodChannel ??
+           const MethodChannel('com.devsolux.isengine/indoor_spatial_engine'),
+       _eventChannel =
+           eventChannel ??
+           const EventChannel(
+             'com.devsolux.isengine/indoor_spatial_engine/events',
+           );
 
   final MethodChannel _methodChannel;
   final EventChannel _eventChannel;

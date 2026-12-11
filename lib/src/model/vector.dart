@@ -79,11 +79,11 @@ final class Quaternion {
   }
 
   Quaternion operator *(Quaternion other) => Quaternion(
-        (w * other.x) + (x * other.w) + (y * other.z) - (z * other.y),
-        (w * other.y) - (x * other.z) + (y * other.w) + (z * other.x),
-        (w * other.z) + (x * other.y) - (y * other.x) + (z * other.w),
-        (w * other.w) - (x * other.x) - (y * other.y) - (z * other.z),
-      );
+    (w * other.x) + (x * other.w) + (y * other.z) - (z * other.y),
+    (w * other.y) - (x * other.z) + (y * other.w) + (z * other.x),
+    (w * other.z) + (x * other.y) - (y * other.x) + (z * other.w),
+    (w * other.w) - (x * other.x) - (y * other.y) - (z * other.z),
+  );
 
   Vector3 rotate(Vector3 vector) {
     final q = normalized();

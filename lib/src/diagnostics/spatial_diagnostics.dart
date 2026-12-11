@@ -51,8 +51,7 @@ final class SpatialDiagnostics {
         inferenceDurationUs: (map['inferenceDurationUs'] as num?)?.toInt(),
         sourceFrameAgeUs: (map['sourceFrameAgeUs'] as num?)?.toInt(),
         rawFrameCount: (map['rawFrameCount'] as num?)?.toInt() ?? 0,
-        acceptedFrameCount:
-            (map['acceptedFrameCount'] as num?)?.toInt() ?? 0,
+        acceptedFrameCount: (map['acceptedFrameCount'] as num?)?.toInt() ?? 0,
         droppedFrameCount: (map['droppedFrameCount'] as num?)?.toInt() ?? 0,
         timestampSkewUs: (map['timestampSkewUs'] as num?)?.toInt(),
         arSessionEpoch: (map['arSessionEpoch'] as num?)?.toInt(),

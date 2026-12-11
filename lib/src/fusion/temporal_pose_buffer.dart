@@ -6,7 +6,8 @@ final class TemporalPoseBuffer {
   final int capacity;
   final List<ArSample> _samples = <ArSample>[];
 
-  int? get currentEpoch => _samples.isEmpty ? null : _samples.last.pose.sessionEpoch;
+  int? get currentEpoch =>
+      _samples.isEmpty ? null : _samples.last.pose.sessionEpoch;
   ArSample? get latest => _samples.isEmpty ? null : _samples.last;
 
   void clear() => _samples.clear();

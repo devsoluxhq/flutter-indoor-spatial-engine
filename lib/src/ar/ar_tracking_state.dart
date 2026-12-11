@@ -1,6 +1,1 @@
-enum ArTrackingState {
-  tracking,
-  limited,
-  relocalizing,
-  stopped,
-}
+enum ArTrackingState { tracking, limited, relocalizing, stopped }

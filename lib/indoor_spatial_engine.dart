@@ -1,4 +1,4 @@
-library indoor_spatial_engine;
+library;
 
 export 'src/diagnostics/spatial_diagnostics.dart';
 export 'src/engine/indoor_spatial_engine_impl.dart' show IndoorSpatialEngine;
