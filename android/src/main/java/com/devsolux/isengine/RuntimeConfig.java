@@ -1,5 +1,6 @@
 package com.devsolux.isengine;
 
+import java.util.Locale;
 import java.util.Map;
 
 final class RuntimeConfig {
@@ -39,7 +40,7 @@ final class RuntimeConfig {
     this.contractAssetPath = contractAssetPath;
     this.expectedModelId = expectedModelId;
     this.expectedModelVersion = expectedModelVersion;
-    this.expectedSha256 = expectedSha256.toLowerCase();
+    this.expectedSha256 = expectedSha256.toLowerCase(Locale.ROOT);
     this.expectedOnnxRuntimeVersion = expectedOnnxRuntimeVersion;
     this.inputContractVersion = inputContractVersion;
     this.outputContractVersion = outputContractVersion;

@@ -48,8 +48,13 @@ final class OrtRuntime implements Closeable {
 
   @Override
   public void close() {
-    session.close();
-    options.close();
+    try {
+      session.close();
+    } catch (OrtException exception) {
+      throw new IllegalStateException("Failed to release the ONNX Runtime session.", exception);
+    } finally {
+      options.close();
+    }
     // OrtEnvironment is process-global and is intentionally not closed here.
   }
 }
