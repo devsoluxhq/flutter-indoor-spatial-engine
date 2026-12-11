@@ -1,4 +1,5 @@
 import '../ar/ar_sample.dart';
+import '../ar/ar_tracking_state.dart';
 
 final class TemporalPoseBuffer {
   TemporalPoseBuffer({required this.capacity});
@@ -28,11 +29,18 @@ final class TemporalPoseBuffer {
     return true;
   }
 
-  ArSample? nearest({required int timestampUs, required int sessionEpoch}) {
+  /// The sample of [sessionEpoch] closest to [timestampUs] whose AR tracking
+  /// was normal. Limited, relocalizing, and stopped poses are not trustworthy,
+  /// so they never anchor geometry evidence.
+  ArSample? nearestTracking({
+    required int timestampUs,
+    required int sessionEpoch,
+  }) {
     ArSample? best;
     var bestDelta = 1 << 62;
     for (final sample in _samples) {
-      if (sample.pose.sessionEpoch != sessionEpoch) {
+      if (sample.pose.sessionEpoch != sessionEpoch ||
+          sample.trackingState != ArTrackingState.tracking) {
         continue;
       }
       final delta = (sample.pose.timestampUs - timestampUs).abs();

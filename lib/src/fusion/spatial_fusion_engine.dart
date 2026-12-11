@@ -35,6 +35,13 @@ final class SpatialFusionEngine {
     _lastKnownPose = null;
   }
 
+  /// Drops the model-from-AR anchor so that only new geometry evidence can
+  /// restore [Tracking], and reports [reason] with the last known pose.
+  Lost invalidate(LocalizationLossReason reason) {
+    _invalidateAnchor();
+    return Lost(reason: reason, lastKnownPose: _lastKnownPose);
+  }
+
   LocalizationState addArSample(ArSample sample) {
     final previousEpoch = _poses.currentEpoch;
     final accepted = _poses.add(sample);
@@ -110,7 +117,7 @@ final class SpatialFusionEngine {
       );
     }
 
-    final sourceAr = _poses.nearest(
+    final sourceAr = _poses.nearestTracking(
       timestampUs: observation.sourceTimestampUs,
       sessionEpoch: observation.arSessionEpoch,
     );

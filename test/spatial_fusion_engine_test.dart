@@ -152,6 +152,22 @@ void main() {
     expect(stale.pose.timestampUs, 1_100_000);
   });
 
+  test('non-tracking AR poses never anchor geometry', () {
+    final fusion = SpatialFusionEngine(config);
+    fusion.addArSample(
+      _ar(timestampUs: 1_000_000, x: 0, trackingState: ArTrackingState.limited),
+    );
+
+    final state = fusion.addGeometryObservation(
+      _geometry(timestampUs: 1_000_000, modelX: 10),
+    );
+    expect(state, isA<Lost>());
+    expect((state as Lost).reason, LocalizationLossReason.observationsStale);
+
+    final next = fusion.addArSample(_ar(timestampUs: 1_010_000, x: 0));
+    expect(next, isA<Initializing>());
+  });
+
   test('invalid scale never anchors', () {
     final fusion = SpatialFusionEngine(config);
     fusion.addArSample(_ar(timestampUs: 1_000_000, x: 0));
