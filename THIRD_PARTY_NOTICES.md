@@ -3,7 +3,8 @@
 ## Flutter agent skills
 
 The skills in `.agents/skills/`, except the
-project-owned `flutter-dependency-and-runtime-standards`, are copied unmodified
+project-owned `flutter-dependency-and-runtime-standards` and
+`flutter-release-and-publishing`, are copied unmodified
 from https://github.com/flutter/agent-plugins at commit
 `ff6d472ee66dbed566c4500edee460c94fde0a02` (see `skills-lock.json`). They are
 distributed under the following license:

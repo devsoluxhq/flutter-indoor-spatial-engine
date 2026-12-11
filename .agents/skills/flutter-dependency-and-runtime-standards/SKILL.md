@@ -48,8 +48,9 @@ alignment in this repository.
 
 ## Identity and pins (never change during an SDK/package upgrade)
 
-- Package versions stay `1.0.0` (`example` stays `1.0.0+1`); never bump
-  release versions automatically. Record changes under `## Unreleased` in
+- Never change the package version during an upgrade; versions change only
+  in an authorized release (see `flutter-release-and-publishing`). `example`
+  stays `1.0.0+1`. Record changes under `## Unreleased` at the top of
   `CHANGELOG.md`.
 - Native pins documented in `README.md` are intentional and tied to the model
   contract: ONNX Runtime `1.30.0` (Android AAR, iOS `onnxruntime-objc`, Dart
@@ -194,8 +195,8 @@ On every upgrade:
    repository keeps the upstream skills in `.agents/skills/` for agents that
    read that folder, with the revision in `skills-lock.json` (installed:
    commit `ff6d472`, 25 skills). Claude Code gets the same skills from the
-   user-level `dart-flutter` plugin, so `.claude/skills/` links only this
-   project skill; never add upstream copies there. When refreshing, keep
+   user-level `dart-flutter` plugin, so `.claude/skills/` links only the
+   project-owned skills; never add upstream copies there. When refreshing, keep
    `skills-lock.json` and the plugin on the same upstream commit. Claude Code
    and Codex do not auto-load upstream `rules/`; add them only on request.
 5. If installation is not authorized or fails, report the exact command still
