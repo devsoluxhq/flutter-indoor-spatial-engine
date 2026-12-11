@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:indoor_spatial_engine/indoor_spatial_engine.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() => runApp(const ExampleApp());
 
@@ -10,10 +10,10 @@ class ExampleApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'Indoor Spatial Engine',
-        theme: ThemeData(useMaterial3: true),
-        home: const DiagnosticsPage(),
-      );
+    title: 'Indoor Spatial Engine',
+    theme: ThemeData(useMaterial3: true),
+    home: const DiagnosticsPage(),
+  );
 }
 
 class DiagnosticsPage extends StatefulWidget {
@@ -101,7 +101,9 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
           Text('AR: ${diagnostics?.arCapability ?? '-'}'),
           Text('ORT: ${diagnostics?.onnxRuntimeVersion ?? '-'}'),
           Text('EP: ${diagnostics?.preferredExecutionProvider ?? '-'}'),
-          Text('Provider status: ${diagnostics?.providerInitialization ?? '-'}'),
+          Text(
+            'Provider status: ${diagnostics?.providerInitialization ?? '-'}',
+          ),
           Text('AR epoch: ${diagnostics?.arSessionEpoch ?? '-'}'),
           Text('Model epoch: ${diagnostics?.modelEpoch ?? '-'}'),
           if (_state case Tracking(:final pose, :final quality)) ...[
