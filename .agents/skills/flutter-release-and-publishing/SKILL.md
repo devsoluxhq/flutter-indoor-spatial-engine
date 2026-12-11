@@ -35,7 +35,8 @@ authorization carries over.
   native pins ONNX Runtime 1.30.0, ARCore 1.54.0, Android 27/36, iOS 26.0).
 - Local-first policy: no hosted CI, no automated publishing, no workflow that
   runs on push, tag, release, or schedule. Publishing is always a manual,
-  local `flutter pub publish` by a publisher member.
+  local `flutter pub publish` (or its `dart pub publish` fallback, see gate
+  11) by a publisher member.
 
 ## Gates (in order; stop dependent steps when one fails)
 
@@ -83,7 +84,14 @@ authorization carries over.
     print, or commit credential files.
 11. **Publish.** From the clean worktree: `flutter pub publish`, answering
     the confirmation only after reviewing the printed file list and
-    warnings.
+    warnings. If it prints nothing after the confirmation (no `Uploading...`
+    line) for a minute or more, interrupt it, confirm on pub.dev that the
+    version still does not exist, and run `dart pub publish` from the same
+    worktree. Use the Dart bundled with the release Flutter SDK
+    (`dart --version` must match the Dart that `flutter --version` reports),
+    and review the file list and warnings again before confirming. For 1.0.0,
+    the Flutter 3.50.3 wrapper stalled this way three times without
+    uploading, while `dart pub publish` uploaded at once.
 12. **Verify the upload.** `https://pub.dev/api/packages/indoor_spatial_engine/versions/X.Y.Z`
     returns the version with publisher `devsolux.com`; download
     `archive_url`, check `archive_sha256`, extract it into a fresh directory,
@@ -101,8 +109,9 @@ authorization carries over.
 
 Remote state is authoritative; re-query it after any interruption.
 
-- Upload failed or timed out: query the exact version on pub.dev before any
-  retry. Never republish an existing version.
+- Upload failed, stalled, or timed out: query the exact version on pub.dev
+  before any retry, including the `dart pub publish` fallback in gate 11.
+  Never republish an existing version.
 - Version published but archive or consumer verification fails: stop and
   report. Never retract, delete, or bump a version to hide a problem without
   the owner's decision (retraction is possible only within 7 days).
