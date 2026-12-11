@@ -185,11 +185,12 @@ On every upgrade:
    Never install or upgrade Node.js for this.
 4. Confirm the skills are discoverable by the active client and record the
    installed upstream commit in `CHANGELOG.md` (`## Unreleased`). This
-   repository uses the repository-local route: upstream skills in
-   `.agents/skills/`, revision in `skills-lock.json` (installed: commit
-   `ff6d472`, 25 skills), and symlinks in `.claude/skills/` so Claude Code
-   finds them. After a refresh, link any newly added upstream skill the same
-   way and remove links to deleted ones. Claude Code and Codex do not
-   auto-load upstream `rules/`; add them only on request.
+   repository keeps the upstream skills in `.agents/skills/` for agents that
+   read that folder, with the revision in `skills-lock.json` (installed:
+   commit `ff6d472`, 25 skills). Claude Code gets the same skills from the
+   user-level `dart-flutter` plugin, so `.claude/skills/` links only this
+   project skill; never add upstream copies there. When refreshing, keep
+   `skills-lock.json` and the plugin on the same upstream commit. Claude Code
+   and Codex do not auto-load upstream `rules/`; add them only on request.
 5. If installation is not authorized or fails, report the exact command still
    needed instead of claiming success.

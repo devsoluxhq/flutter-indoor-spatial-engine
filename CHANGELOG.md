@@ -8,7 +8,7 @@
 - Android: `OrtRuntime.close()` now handles the checked `OrtException` thrown by `OrtSession.close()` (the module did not compile before) and always releases the session options.
 - Android: the expected SHA-256 is lower-cased with `Locale.ROOT`, so the result no longer depends on the device locale.
 - Consuming Android apps need Android Gradle Plugin 9.1.1+ and Gradle 9.3.1+ (Flutter 3.50 minimums).
-- Agent tooling: added `AGENTS.md`, `CLAUDE.md`, and the project skill `.agents/skills/flutter-dependency-and-runtime-standards`. Installed the official Flutter agent skills (25 skills from `flutter/agent-plugins` at commit `ff6d472`, tracked in `skills-lock.json`) in `.agents/skills/` with `npx skills`, and linked them into `.claude/skills/`. No MCP server was added.
+- Agent tooling: added `AGENTS.md`, `CLAUDE.md`, and the project skill `.agents/skills/flutter-dependency-and-runtime-standards`. Installed the official Flutter agent skills (25 skills from `flutter/agent-plugins` at commit `ff6d472`, tracked in `skills-lock.json`) in `.agents/skills/` with `npx skills`. Claude Code loads the same skills from the user-level `dart-flutter` plugin, so `.claude/skills/` links only the project skill. The repository adds no MCP server.
 - Verification (Flutter 3.50.3, Dart 3.14.3): analyzer clean, 16/16 tests, formatter clean, Android release APK built with AGP 9.3.1 / Gradle 9.5.0. Not passing yet: the plugin's Android lint fails only on newer compileSdk/targetSdk, ARCore and ONNX Runtime versions (pinned, unchanged); the iOS build stopped at `pod install` because `download.onnxruntime.ai` served a TLS certificate for another host.
 
 ## 1.0.0

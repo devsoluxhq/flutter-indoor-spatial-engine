@@ -2,7 +2,7 @@
 
 ## Flutter agent skills
 
-The skills in `.agents/skills/` (linked from `.claude/skills/`), except the
+The skills in `.agents/skills/`, except the
 project-owned `flutter-dependency-and-runtime-standards`, are copied unmodified
 from https://github.com/flutter/agent-plugins at commit
 `ff6d472ee66dbed566c4500edee460c94fde0a02` (see `skills-lock.json`). They are

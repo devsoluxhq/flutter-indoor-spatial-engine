@@ -52,5 +52,6 @@ each, generated files with their source) and push `main` only when authorized.
   It is project-owned; keep it separate from upstream-managed Flutter skills.
 - Official Flutter skills come from https://github.com/flutter/agent-plugins
   and are installed or refreshed only through the procedure in that skill.
-  They live in `.agents/skills/` (revision tracked in `skills-lock.json`);
-  `.claude/skills/` holds symlinks to them for Claude Code.
+  They live in `.agents/skills/` (revision tracked in `skills-lock.json`).
+  Claude Code loads them from the user-level `dart-flutter` plugin instead;
+  `.claude/skills/` links only the project skill.
