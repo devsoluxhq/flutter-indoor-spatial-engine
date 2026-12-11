@@ -11,6 +11,12 @@ import '../platform/native_event.dart';
 import '../runtime/indoor_spatial_engine_config.dart';
 import 'engine_lifecycle.dart';
 
+/// Fail-closed indoor localization engine.
+///
+/// [initialize], [start], [stop], and [dispose] run one at a time in call
+/// order, so overlapping calls never race on the native runtime. Only one
+/// engine can own the native runtime at a time; dispose it before creating
+/// another.
 final class IndoorSpatialEngine {
   IndoorSpatialEngine({required this.config, IndoorSpatialPlatform? platform})
     : _platform = platform ?? MethodChannelIndoorSpatialPlatform(),
@@ -21,29 +27,78 @@ final class IndoorSpatialEngine {
   final SpatialFusionEngine _fusion;
 
   final StreamController<LocalizationState> _localization =
-      StreamController<LocalizationState>.broadcast(sync: true);
+      StreamController<LocalizationState>.broadcast();
   final StreamController<SpatialDiagnostics> _diagnostics =
-      StreamController<SpatialDiagnostics>.broadcast(sync: true);
+      StreamController<SpatialDiagnostics>.broadcast();
 
   StreamSubscription<NativeEvent>? _nativeSubscription;
+  Future<void> _operations = Future<void>.value();
   EngineLifecycle _lifecycle = EngineLifecycle.created;
   LocalizationState _state = const Initializing();
 
+  /// Localization states. Only [Tracking.pose] is a usable pose.
   Stream<LocalizationState> get localization => _localization.stream;
+
+  /// Native runtime diagnostics.
   Stream<SpatialDiagnostics> get diagnostics => _diagnostics.stream;
+
+  /// The most recent localization state.
   LocalizationState get currentState => _state;
+
   EngineLifecycle get lifecycle => _lifecycle;
 
-  Future<void> initialize() async {
+  /// Validates the model artifact and prepares the native runtime.
+  Future<void> initialize() => _run(_initialize);
+
+  /// Starts AR tracking, initializing first when needed.
+  Future<void> start() => _run(_start);
+
+  /// Stops AR tracking. The state becomes [Lost] with
+  /// [LocalizationLossReason.stopped] until fresh evidence arrives after the
+  /// next [start].
+  Future<void> stop() => _run(_stop);
+
+  /// Releases the native runtime and closes both streams. The engine cannot
+  /// be used afterwards.
+  Future<void> dispose() {
+    if (_lifecycle == EngineLifecycle.disposed) {
+      return Future<void>.value();
+    }
+    return _enqueue(_dispose);
+  }
+
+  // Disposal is checked when the operation runs, so a call after (or queued
+  // behind) dispose() fails through its Future instead of throwing.
+  Future<void> _run(Future<void> Function() operation) => _enqueue(() {
     _ensureNotDisposed();
+    return operation();
+  });
+
+  Future<void> _enqueue(Future<void> Function() operation) {
+    final result = _operations.then((_) => operation());
+    _operations = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
+  Future<void> _initialize() async {
     if (_lifecycle != EngineLifecycle.created) {
       return;
     }
 
     _emit(const Initializing());
+    try {
+      await _platform.initialize(config);
+    } on Object catch (error) {
+      _emit(_unavailableFrom(error));
+      await _cleanupFailedInitialization();
+      rethrow;
+    }
+    // Subscribe only once this engine owns the native runtime, so a rejected
+    // engine never takes over another engine's event channel.
     _nativeSubscription = _platform.events.listen(
       _handleNativeEvent,
       onError: (Object error, StackTrace _) {
+        _fusion.reset();
         _emit(
           Unavailable(
             reason: LocalizationUnavailableReason.internalError,
@@ -52,94 +107,60 @@ final class IndoorSpatialEngine {
         );
       },
     );
-
-    try {
-      await _platform.initialize(config);
-      _lifecycle = EngineLifecycle.initialized;
-    } on PlatformException catch (error) {
-      _emit(
-        Unavailable(
-          reason: _unavailableReason(error.code),
-          message: error.message,
-        ),
-      );
-      await _cleanupFailedInitialization();
-      rethrow;
-    } catch (error) {
-      _emit(
-        Unavailable(
-          reason: LocalizationUnavailableReason.internalError,
-          message: error.toString(),
-        ),
-      );
-      await _cleanupFailedInitialization();
-      rethrow;
-    }
+    _lifecycle = EngineLifecycle.initialized;
   }
 
-  Future<void> start() async {
-    _ensureNotDisposed();
+  Future<void> _start() async {
     if (_lifecycle == EngineLifecycle.running) {
       return;
     }
-    if (_lifecycle == EngineLifecycle.created) {
-      await initialize();
-    }
-    if (_lifecycle != EngineLifecycle.initialized &&
-        _lifecycle != EngineLifecycle.stopped) {
-      throw StateError('Engine cannot start from $_lifecycle.');
-    }
-
+    await _initialize();
     try {
       await _platform.start();
       _lifecycle = EngineLifecycle.running;
-    } on PlatformException catch (error) {
-      _emit(
-        Unavailable(
-          reason: _unavailableReason(error.code),
-          message: error.message,
-        ),
-      );
+    } on Object catch (error) {
+      _fusion.reset();
+      _emit(_unavailableFrom(error));
       rethrow;
     }
   }
 
-  Future<void> stop() async {
-    _ensureNotDisposed();
+  Future<void> _stop() async {
     if (_lifecycle != EngineLifecycle.running) {
       return;
     }
-    await _platform.stop();
-    _lifecycle = EngineLifecycle.stopped;
+    try {
+      await _platform.stop();
+      _lifecycle = EngineLifecycle.stopped;
+    } finally {
+      _emit(_fusion.invalidate(LocalizationLossReason.stopped));
+    }
   }
 
-  Future<void> dispose() async {
+  Future<void> _dispose() async {
     if (_lifecycle == EngineLifecycle.disposed) {
       return;
     }
     try {
-      if (_lifecycle == EngineLifecycle.running) {
-        await _platform.stop();
-      }
+      // Native dispose also stops a running AR session.
       await _platform.dispose();
     } finally {
       _lifecycle = EngineLifecycle.disposed;
       _fusion.reset();
       await _nativeSubscription?.cancel();
       _nativeSubscription = null;
-      await _localization.close();
-      await _diagnostics.close();
+      // Not awaited: a paused listener must not block disposal.
+      unawaited(_localization.close());
+      unawaited(_diagnostics.close());
     }
   }
 
   Future<void> _cleanupFailedInitialization() async {
     try {
       await _platform.dispose();
-    } catch (_) {
+    } on Object {
       // Preserve the original initialization failure.
     }
-    await _nativeSubscription?.cancel();
-    _nativeSubscription = null;
     _fusion.reset();
   }
 
@@ -147,19 +168,29 @@ final class IndoorSpatialEngine {
     if (_lifecycle == EngineLifecycle.disposed) {
       return;
     }
+    // Evidence that arrives outside a running session is stale; the current
+    // state already reports why localization is not available.
+    final acceptsEvidence = _lifecycle == EngineLifecycle.running;
     switch (event) {
-      case NativeArSampleEvent():
-        _emit(_fusion.addArSample(event.sample));
-      case NativeGeometryObservationEvent():
-        _emit(_fusion.addGeometryObservation(event.observation));
-      case NativeDiagnosticsEvent():
-        if (!_diagnostics.isClosed) {
-          _diagnostics.add(event.diagnostics);
+      case NativeArSampleEvent(:final sample):
+        if (acceptsEvidence) {
+          _emit(_fusion.addArSample(sample));
         }
-      case NativeUnavailableEvent():
-        _emit(Unavailable(reason: event.reason, message: event.message));
-      case NativeLossEvent():
-        _emit(Lost(reason: event.reason));
+      case NativeGeometryObservationEvent(:final observation):
+        if (acceptsEvidence) {
+          _emit(_fusion.addGeometryObservation(observation));
+        }
+      case NativeLossEvent(:final reason):
+        if (acceptsEvidence) {
+          _emit(_fusion.invalidate(reason));
+        }
+      case NativeUnavailableEvent(:final reason, :final message):
+        _fusion.reset();
+        _emit(Unavailable(reason: reason, message: message));
+      case NativeDiagnosticsEvent(:final diagnostics):
+        if (!_diagnostics.isClosed) {
+          _diagnostics.add(diagnostics);
+        }
     }
   }
 
@@ -177,8 +208,16 @@ final class IndoorSpatialEngine {
   }
 }
 
-LocalizationUnavailableReason _unavailableReason(String code) =>
-    LocalizationUnavailableReason.values.firstWhere(
+Unavailable _unavailableFrom(Object error) => switch (error) {
+  PlatformException(:final code, :final message) => Unavailable(
+    reason: LocalizationUnavailableReason.values.firstWhere(
       (reason) => reason.name == code,
       orElse: () => LocalizationUnavailableReason.internalError,
-    );
+    ),
+    message: message,
+  ),
+  _ => Unavailable(
+    reason: LocalizationUnavailableReason.internalError,
+    message: error.toString(),
+  ),
+};

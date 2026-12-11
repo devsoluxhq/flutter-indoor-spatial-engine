@@ -1,6 +1,8 @@
 library;
 
+export 'src/ar/ar_tracking_state.dart';
 export 'src/diagnostics/spatial_diagnostics.dart';
+export 'src/engine/engine_lifecycle.dart';
 export 'src/engine/indoor_spatial_engine_impl.dart' show IndoorSpatialEngine;
 export 'src/fusion/spatial_fusion_config.dart';
 export 'src/model/coordinate_frame_id.dart';

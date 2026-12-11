@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:indoor_spatial_engine/indoor_spatial_engine.dart';
 import 'package:indoor_spatial_engine/src/ar/ar_sample.dart';
-import 'package:indoor_spatial_engine/src/ar/ar_tracking_state.dart';
 import 'package:indoor_spatial_engine/src/fusion/spatial_fusion_engine.dart';
 import 'package:indoor_spatial_engine/src/geometry/geometry_observation.dart';
 

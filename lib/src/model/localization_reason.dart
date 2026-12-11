@@ -27,4 +27,8 @@ enum LocalizationLossReason {
   modelStateInvalid,
   sessionRestarted,
   modelSessionRestarted,
+
+  /// The application stopped the engine; only fresh evidence after a restart
+  /// can produce a usable pose again.
+  stopped,
 }
