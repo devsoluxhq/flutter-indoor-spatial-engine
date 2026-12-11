@@ -13,15 +13,24 @@ import 'engine_lifecycle.dart';
 
 /// Fail-closed indoor localization engine.
 ///
+/// Combines native AR tracking (ARKit or ARCore) with geometry from a
+/// verified ONNX Runtime model and publishes [LocalizationState]s on
+/// [localization]. Only [Tracking.pose] is a usable pose.
+///
 /// [initialize], [start], [stop], and [dispose] run one at a time in call
 /// order, so overlapping calls never race on the native runtime. Only one
 /// engine can own the native runtime at a time; dispose it before creating
 /// another.
 final class IndoorSpatialEngine {
+  /// Creates an engine for [config].
+  ///
+  /// [platform] replaces the native method-channel implementation and is
+  /// intended for tests.
   IndoorSpatialEngine({required this.config, IndoorSpatialPlatform? platform})
     : _platform = platform ?? MethodChannelIndoorSpatialPlatform(),
       _fusion = SpatialFusionEngine(config.fusion);
 
+  /// The immutable engine configuration.
   final IndoorSpatialEngineConfig config;
   final IndoorSpatialPlatform _platform;
   final SpatialFusionEngine _fusion;
@@ -45,6 +54,7 @@ final class IndoorSpatialEngine {
   /// The most recent localization state.
   LocalizationState get currentState => _state;
 
+  /// The current lifecycle phase.
   EngineLifecycle get lifecycle => _lifecycle;
 
   /// Validates the model artifact and prepares the native runtime.
