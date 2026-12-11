@@ -1,7 +1,14 @@
 name: indoor_spatial_engine
 description: Fail-closed indoor localization runtime using ARKit/ARCore, ONNX Runtime, and deterministic spatial fusion.
 version: 1.0.0
-publish_to: none
+repository: https://github.com/devsoluxhq/flutter-indoor-spatial-engine
+issue_tracker: https://github.com/devsoluxhq/flutter-indoor-spatial-engine/issues
+topics:
+  - augmented-reality
+  - arkit
+  - arcore
+  - onnx
+  - positioning
 
 environment:
   sdk: ^3.14.3

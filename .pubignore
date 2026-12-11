@@ -1,0 +1,29 @@
+# Pub reads this file instead of .gitignore in this directory, so it repeats
+# the .gitignore rules and adds files that stay out of the published package.
+# Hidden files and directories (.agents/, .claude/, .dart_tool/) are never
+# published.
+
+# Same as .gitignore
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+.DS_Store
+example/build/
+example/android/local.properties
+example/ios/Flutter/ephemeral/
+
+# Maintainer and agent tooling
+AGENTS.md
+CLAUDE.md
+skills-lock.json
+CONTRIBUTING.md
+SECURITY.md
+
+# Model-preparation docs and conversion tooling stay in the repository; the
+# README links to them on GitHub.
+tool/
+docs/
+
+# Lockfiles of the library root; consumers resolve their own versions
+/pubspec.lock
