@@ -79,9 +79,9 @@ The current environment does not include Flutter/Dart, Android SDK/Gradle, Xcode
 - `LICENSE`
 - `README.md`
 - `analysis_options.yaml`
-- `android/build.gradle`
+- `android/build.gradle.kts`
 - `android/consumer-rules.pro`
-- `android/settings.gradle`
+- `android/settings.gradle.kts`
 - `android/src/main/AndroidManifest.xml`
 - `android/src/main/java/com/devsolux/isengine/ArCoreSessionController.java`
 - `android/src/main/java/com/devsolux/isengine/EngineRuntime.java`
