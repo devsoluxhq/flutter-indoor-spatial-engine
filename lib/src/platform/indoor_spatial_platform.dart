@@ -29,6 +29,10 @@ final class MethodChannelIndoorSpatialPlatform
   final MethodChannel _methodChannel;
   final EventChannel _eventChannel;
 
+  // The native runtime exists once per Flutter engine, so only one platform
+  // instance may drive it at a time.
+  static MethodChannelIndoorSpatialPlatform? _owner;
+
   late final Stream<NativeEvent> _events = _eventChannel
       .receiveBroadcastStream()
       .map((Object? value) {
@@ -43,15 +47,44 @@ final class MethodChannelIndoorSpatialPlatform
 
   @override
   Future<void> initialize(IndoorSpatialEngineConfig config) async {
+    final owner = _owner;
+    if (owner != null && !identical(owner, this)) {
+      throw StateError(
+        'Another IndoorSpatialEngine owns the native runtime; dispose it '
+        'before initializing a new one.',
+      );
+    }
+    _owner = this;
     await _methodChannel.invokeMethod<void>('initialize', config.toMap());
   }
 
   @override
-  Future<void> start() => _methodChannel.invokeMethod<void>('start');
+  Future<void> start() async {
+    _requireOwnership();
+    await _methodChannel.invokeMethod<void>('start');
+  }
 
   @override
-  Future<void> stop() => _methodChannel.invokeMethod<void>('stop');
+  Future<void> stop() async {
+    _requireOwnership();
+    await _methodChannel.invokeMethod<void>('stop');
+  }
 
   @override
-  Future<void> dispose() => _methodChannel.invokeMethod<void>('dispose');
+  Future<void> dispose() async {
+    if (!identical(_owner, this)) {
+      return;
+    }
+    try {
+      await _methodChannel.invokeMethod<void>('dispose');
+    } finally {
+      _owner = null;
+    }
+  }
+
+  void _requireOwnership() {
+    if (!identical(_owner, this)) {
+      throw StateError('This engine does not own the native runtime.');
+    }
+  }
 }
